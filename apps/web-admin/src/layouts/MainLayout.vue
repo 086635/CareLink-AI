@@ -20,6 +20,7 @@
         <el-menu-item index="/device">设备中心</el-menu-item>
         <el-menu-item index="/operation">运营管理</el-menu-item>
         <el-menu-item v-if="auth.isAdmin" index="/system">系统设置</el-menu-item>
+        <el-menu-item index="/demo">V2 原型演示 ↗</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

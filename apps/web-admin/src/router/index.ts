@@ -5,6 +5,12 @@ import { useAuthStore } from '@/stores/auth';
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/views/login/index.vue'), meta: { public: true } },
   {
+    path: '/demo/:section?/:elderId?/:entryId?',
+    name: 'v2-demo',
+    component: () => import('@/views/v2/DemoLayout.vue'),
+    meta: { public: true, title: 'CareLink-AI V2 演示' },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
     redirect: '/dashboard',

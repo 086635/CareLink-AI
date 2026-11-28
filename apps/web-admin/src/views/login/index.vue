@@ -14,6 +14,7 @@
           登 录
         </el-button>
       </el-form>
+      <p class="demo-entry"><RouterLink to="/demo">体验 V2 照护总览（演示） ↗</RouterLink></p>
     </div>
   </div>
 </template>
@@ -49,6 +50,8 @@ async function onLogin() {
 </script>
 
 <style scoped>
+.demo-entry { margin: 16px 0 0; text-align: center; }
+.demo-entry a { color: #2d6653; text-underline-offset: 3px; }
 .login-page {
   height: 100vh;
   display: flex;

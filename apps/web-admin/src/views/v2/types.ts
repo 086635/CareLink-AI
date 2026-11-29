@@ -49,6 +49,7 @@ export interface CareEvent {
   at: string;
   kind: EventKind;
   source: string;
+  taskId?: string;
 }
 export interface Draft {
   kind: AssessmentKind;

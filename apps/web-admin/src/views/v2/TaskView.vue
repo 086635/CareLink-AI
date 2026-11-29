@@ -15,8 +15,7 @@
           :aria-pressed="panel === tabOption"
           @click="panel = tabOption"
         >
-          {{ tabOption }}</button
-        ><RouterLink class="cv-link" to="/workbench">现有护理工作台 ↗</RouterLink>
+          {{ tabOption }}</button><RouterLink class="cv-link" to="/workbench">现有护理工作台 ↗</RouterLink>
       </div>
       <section v-if="panel === '事件中心' && !mobile" class="cv-panel cv-stack">
         <h2>近期设备与尿湿事件 · 演示</h2>
@@ -54,6 +53,7 @@
               <option v-for="key in taskKinds" :key="key">{{ key }}</option></select
             ><select v-model="status" aria-label="任务状态">
               <option>全部状态</option>
+              <option>待处理</option>
               <option>待认领</option>
               <option>处理中</option>
               <option>已完成</option>
@@ -103,7 +103,7 @@
           <button
             v-if="active.status === '待认领' && canWork(active)"
             class="cv-button cv-primary"
-            @click="app.claim(active.id)"
+            @click="claim"
           >
             认领护理任务
           </button>
@@ -128,7 +128,7 @@
                 rows="2"
               ></textarea>
             </label>
-            <label class="cv-inline-field"
+            <label v-if="result !== '未执行'" class="cv-inline-field"
               ><input type="checkbox" v-model="intervention" />已执行护理干预</label
             ><button class="cv-button cv-primary" type="submit">登记护理结果</button>
           </form>
@@ -144,6 +144,16 @@
           <RouterLink class="cv-link" :to="demoTo('health', active.elderId, undefined, { tab: 'care' })"
             >查看长者照护记录 →</RouterLink
           >
+        </section>
+        <section v-else-if="taskId" ref="taskPanel" tabindex="-1" class="cv-panel cv-stack">
+          <h2>{{ otherAssignee ? '该任务由其他护理员负责' : '未找到对应任务' }}</h2>
+          <template v-if="otherAssignee">
+            <p>任务负责人为 {{ otherAssignee }}，当前值班身份为 {{ nurse }}。</p>
+            <button type="button" class="cv-button cv-primary" @click="switchAssignee">
+              切换为 {{ otherAssignee }}（演示）
+            </button>
+          </template>
+          <RouterLink class="cv-link" :to="demoTo(mobile ? 'mobile' : 'tasks')">返回任务列表 →</RouterLink>
         </section>
         <section v-else-if="!mobile" class="cv-panel">
           <h2>任务详情</h2>
@@ -192,8 +202,7 @@
       <label class="cv-field"
         ><span>切换值班护理员</span
         ><select v-model="nurse">
-          <option>赵宁</option>
-          <option>王萍</option>
+          <option v-for="name in caregivers" :key="name">{{ name }}</option>
         </select></label
       >
       <p>晚班 · {{ pending }} 项待处理</p>
@@ -213,14 +222,16 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import { dateTime } from './fixtures';
 import { demoTo } from './nav';
-import { results, taskKinds, useV2 } from './service';
+import { caregivers, results, taskKinds, useV2 } from './service';
 import type { Task } from './types';
 const props = defineProps<{ mobile: boolean }>();
 const app = useV2(),
   route = useRoute();
+const { caregiver: nurse } = storeToRefs(app);
 const tabs = [
   { key: 'todo', label: '今日待办', icon: '☷' },
   { key: 'elders', label: '在护老人', icon: '♙' },
@@ -231,8 +242,7 @@ const tab = computed(() => (tabs.some((t) => t.key === route.query.tab) ? String
 const pcTabs = ['任务列表', '事件中心', '交接班'];
 const panel = ref('任务列表'),
   source = ref('全部类型'),
-  status = ref('全部状态'),
-  nurse = ref('赵宁');
+  status = ref('全部状态');
 const note = ref(''),
   result = ref(''),
   intervention = ref(false),
@@ -241,17 +251,32 @@ const note = ref(''),
 const assigned = computed(() =>
   props.mobile ? app.tasks().filter((t) => t.by === nurse.value) : app.tasks(),
 );
+const isOpenTask = (task: Task) => task.status === '待认领' || task.status === '处理中';
 const visibleTasks = computed(() =>
   assigned.value.filter(
     (t) =>
       (source.value === '全部类型' || source.value === t.kind) &&
-      (status.value === '全部状态' || status.value === t.status),
+      (status.value === '全部状态' ||
+        status.value === t.status ||
+        (status.value === '待处理' && isOpenTask(t))),
   ),
 );
-const active = computed(() => assigned.value.find((t) => t.id === route.params.entryId));
+const taskId = computed(() => String(route.params.entryId || ''));
+const requestedTask = computed(() =>
+  app
+    .tasks()
+    .find(
+      (task) => task.id === taskId.value && (!route.params.elderId || task.elderId === route.params.elderId),
+    ),
+);
+const active = computed(() => {
+  const task = requestedTask.value;
+  return task && (!props.mobile || task.by === nurse.value) ? task : undefined;
+});
+const otherAssignee = computed(() => (props.mobile && !active.value ? requestedTask.value?.by : undefined));
 const taskPanel = ref<HTMLElement>();
 watch(
-  () => route.params.entryId,
+  [taskId, () => props.mobile, nurse],
   async () => {
     note.value = '';
     result.value = '';
@@ -263,7 +288,14 @@ watch(
   },
   { immediate: true },
 );
-const pending = computed(() => assigned.value.filter((t) => ['待认领', '处理中'].includes(t.status)).length);
+watch(
+  () => route.query.status,
+  (queryStatus) => {
+    status.value = queryStatus === '待处理' ? queryStatus : '全部状态';
+  },
+  { immediate: true },
+);
+const pending = computed(() => assigned.value.filter(isOpenTask).length);
 const assignedPeople = computed(() =>
   app.state.elders.filter((e) => assigned.value.some((t) => t.elderId === e.id)),
 );
@@ -273,11 +305,25 @@ const recent = computed(() =>
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 12),
 );
-const canWork = (row: Task) => app.role === '主管' || (app.role === '护理员' && row.by === nurse.value);
-const overdue = (row: Task) => row.end < app.state.clock && ['待认领', '处理中'].includes(row.status);
+const canWork = (row: Task) => app.canWork(row, props.mobile);
+const overdue = (row: Task) => row.end < app.state.clock && isOpenTask(row);
+function switchAssignee() {
+  const name = caregivers.find((person) => person === otherAssignee.value);
+  if (name) nurse.value = name;
+}
+async function claim() {
+  if (!active.value) return;
+  if (!app.claim(active.value.id, props.mobile)) {
+    notice.value = '此任务的状态已变更，请重新查看。';
+    return;
+  }
+  notice.value = '已认领，请登记护理结果。';
+  await nextTick();
+  taskPanel.value?.querySelector('select')?.focus({ preventScroll: true });
+}
 function finish() {
   if (!active.value) return;
-  notice.value = app.complete(active.value.id, result.value, note.value, intervention.value)
+  notice.value = app.complete(active.value.id, result.value, note.value, intervention.value, props.mobile)
     ? '护理结果已回填到档案与预测复盘。'
     : '请检查结果与原因后重试。';
 }

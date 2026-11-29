@@ -1,5 +1,5 @@
 <template>
-  <dialog ref="modal" class="cv-assign" @cancel.prevent="emit('close')">
+  <dialog ref="modal" class="cv-assign" aria-label="复核护理建议" @cancel.prevent="emit('close')">
     <div class="cv-stack">
       <div class="cv-between">
         <h2>复核护理建议</h2>
@@ -16,8 +16,7 @@
       <label class="cv-field"
         ><span>负责人（演示）</span
         ><select v-model="by">
-          <option>赵宁</option>
-          <option>王萍</option>
+          <option v-for="name in caregivers" :key="name">{{ name }}</option>
         </select></label
       >
       <p v-if="error" class="cv-alert" role="alert">{{ error }}</p>
@@ -44,10 +43,10 @@
   </dialog>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { dateTime } from './fixtures';
 import { demoTo } from './nav';
-import { useV2 } from './service';
+import { caregivers, useV2 } from './service';
 import type { Elder, RiskWindow, TaskKind } from './types';
 const props = withDefaults(
   defineProps<{
@@ -62,7 +61,7 @@ const props = withDefaults(
 const emit = defineEmits<{ close: []; done: [id: string] }>();
 const app = useV2(),
   modal = ref<HTMLDialogElement>(),
-  by = ref('赵宁'),
+  by = ref(app.caregiver),
   error = ref('');
 const existing = computed(() =>
   app
@@ -89,6 +88,7 @@ function dismiss() {
   }
 }
 onMounted(() => modal.value?.showModal());
+onBeforeUnmount(() => modal.value?.close());
 </script>
 <style scoped>
 .cv-assign {

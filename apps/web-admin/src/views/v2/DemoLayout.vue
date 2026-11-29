@@ -1,5 +1,5 @@
 <template>
-  <div class="cv-shell" :class="{ 'cv-mobile-shell': mobile }">
+  <div class="cv-shell" :class="{ 'cv-mobile-shell': mobile }" @keydown.esc="expanded = false">
     <aside v-if="!mobile" class="cv-side" :class="{ 'cv-side-expanded': expanded }">
       <RouterLink class="cv-brand" :to="demoTo()" @click="expanded = false"
         ><span class="cv-logo" aria-hidden="true">♧</span
@@ -19,8 +19,7 @@
       <div class="cv-side-user">
         <i>{{ app.role.slice(0, 1) }}</i>
         <div>
-          <b>{{ app.role }}</b
-          ><small>演示身份</small>
+          <b>{{ app.role }}</b><small>演示身份</small>
         </div>
       </div>
     </aside>
@@ -62,7 +61,11 @@
       </header>
       <main :class="{ 'cv-phone-content': mobile }">
         <p v-if="app.storageError" class="cv-alert" role="alert">{{ app.storageError }}</p>
-        <Dashboard v-if="section === 'dashboard'" :elder="elder" />
+        <section v-if="!elder" class="cv-panel cv-stack">
+          <h1>未找到对应长者</h1>
+          <RouterLink class="cv-link" :to="demoTo('elders')">返回老人档案 →</RouterLink>
+        </section>
+        <Dashboard v-else-if="section === 'dashboard'" :elder="elder" />
         <ElderView
           v-else-if="section === 'elders' || section === 'health'"
           :key="section + elder.id"
@@ -71,7 +74,7 @@
         />
         <AssessmentView
           v-else-if="section === 'capture' || section === 'assessment'"
-          :key="section + elder.id + entry"
+          :key="[section, elder.id, entry, route.query.kind, mobile].join('/')"
           :elder="elder"
           :entry="entry"
         />
@@ -104,10 +107,10 @@ const app = useV2(),
   expanded = ref(false);
 const section = computed(() => String(route.params.section || 'dashboard'));
 const entry = computed(() => String(route.params.entryId || ''));
-const elder = computed(
-  () =>
-    app.elderById(String(route.params.elderId || '')) || app.elderById(app.selected) || app.state.elders[0],
-);
+const elder = computed(() => {
+  const key = route.params.elderId;
+  return key ? app.elderById(String(key)) : (app.elderById(app.selected) ?? app.state.elders[0]);
+});
 const mobile = computed(
   () => section.value === 'mobile' || (section.value === 'capture' && route.query.mobile === '1'),
 );
@@ -130,14 +133,6 @@ watch(
   () => route.params.elderId,
   (value) => {
     if (typeof value === 'string' && app.elderById(value)) app.selected = value;
-  },
-  { immediate: true },
-);
-watch(
-  mobile,
-  (active) => {
-    if (active) app.role = '护理员';
-    else if (app.role === '护理员') app.role = '主管';
   },
   { immediate: true },
 );

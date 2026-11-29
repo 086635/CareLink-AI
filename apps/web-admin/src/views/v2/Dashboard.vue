@@ -8,7 +8,7 @@
       <div class="cv-actions">
         <label class="cv-inline-field"
           >当前长者
-          <select v-model="app.selected" aria-label="当前长者">
+          <select v-model="selectedElder" aria-label="当前长者">
             <option v-for="e in app.state.elders" :key="e.id" :value="e.id">
               {{ e.name }} · {{ e.bed }}床
             </option>
@@ -25,10 +25,10 @@
           >{{ app.state.elders.filter((e) => e.status === '在护').length }}<small>位</small></strong
         ></RouterLink
       >
-      <RouterLink :to="demoTo('tasks')"
+      <RouterLink :to="demoTo('tasks', undefined, undefined, { status: '待处理' })"
         ><span>本班待办</span><strong>{{ open.length }}<small>项</small></strong></RouterLink
       >
-      <RouterLink :to="demoTo('elders', undefined, undefined, { filter: '待审核' })"
+      <RouterLink :to="demoTo('elders', undefined, undefined, { filter: '今日评估' })"
         ><span>今日体质评估</span><strong>{{ evaluations }}<small>份</small></strong></RouterLink
       >
     </div>
@@ -83,7 +83,9 @@
       </section>
     </div>
     <section class="cv-panel cv-shortcuts" aria-label="筛选和原有业务">
-      <RouterLink class="cv-link" :to="demoTo('predictions')">预测关注 {{ focusCount }} 位 →</RouterLink>
+      <RouterLink class="cv-link" :to="demoTo('predictions', undefined, undefined, { filter: '预测关注' })"
+        >预测关注 {{ focusCount }} 位 →</RouterLink
+      >
       <RouterLink class="cv-link" :to="demoTo('elders', undefined, undefined, { filter: '待审核' })"
         >待审核 {{ pending }} 份 →</RouterLink
       >
@@ -97,6 +99,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useRouter } from 'vue-router';
 import { day, time, ZONE, SCALE } from './fixtures';
 import { demoTo } from './nav';
 import { useV2 } from './service';
@@ -105,6 +108,11 @@ import RiskCard from './RiskCard.vue';
 import TimelineList from './TimelineList.vue';
 const props = defineProps<{ elder: Elder }>();
 const app = useV2();
+const router = useRouter();
+const selectedElder = computed({
+  get: () => props.elder.id,
+  set: (id: string) => void router.replace(demoTo('dashboard', id)),
+});
 const assessment = computed(() => app.effectiveAssessment(props.elder.id));
 const tendency = computed(() => {
   const scores = assessment.value?.scores;

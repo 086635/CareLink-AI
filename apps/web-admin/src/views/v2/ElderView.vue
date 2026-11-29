@@ -8,10 +8,7 @@
         <h1>{{ detail ? elder.name + '的健康档案' : '老人档案' }}</h1>
       </div>
       <div v-if="detail" class="cv-actions">
-        <RouterLink
-          class="cv-link"
-          :to="demoTo('elders', undefined, undefined, { q: String(route.query.q || '') })"
-          >返回列表</RouterLink
+        <RouterLink class="cv-link" :to="demoTo('elders', undefined, undefined, query)">返回列表</RouterLink
         ><RouterLink class="cv-button" :to="demoTo('capture', elder.id, undefined, { kind: '日常记录' })"
           >新增健康记录</RouterLink
         ><RouterLink class="cv-button cv-primary" :to="demoTo('capture', elder.id)">发起评估</RouterLink>
@@ -28,7 +25,7 @@
           <option>B 区</option>
         </select>
         <select v-model="filter" aria-label="档案筛选">
-          <option v-for="x in ['全部状态', '待审核', '待复评', '待建档', '数据不足', '已过期']" :key="x">
+          <option v-for="x in filterOptions" :key="x">
             {{ x }}
           </option>
         </select>
@@ -59,10 +56,9 @@
           <tbody>
             <tr v-for="row in people" :key="row.id">
               <td>
-                <RouterLink class="cv-link" :to="demoTo('health', row.id, undefined, { q: search })">{{
+                <RouterLink class="cv-link" :to="demoTo('health', row.id, undefined, query)">{{
                   row.name
-                }}</RouterLink
-                ><br /><small>{{ row.id }} · {{ row.age }} 岁</small>
+                }}</RouterLink><br /><small>{{ row.id }} · {{ row.age }} 岁</small>
               </td>
               <td>{{ row.area }} {{ row.bed }}</td>
               <td>L{{ row.level }}</td>
@@ -110,8 +106,7 @@
             </div>
             <div class="cv-data">
               <div v-for="p in profileDisplay" :key="p.name">
-                <small>{{ p.name }}</small
-                ><br /><b>{{ p.value ?? '待记录' }}</b>
+                <small>{{ p.name }}</small><br /><b>{{ p.value ?? '待记录' }}</b>
               </div>
             </div>
             <p class="cv-subtitle">
@@ -368,7 +363,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { dateTime, day, offset, time, SCALE } from './fixtures';
 import { demoTo } from './nav';
 import { eventKinds, recordKinds, taskKinds, useV2 } from './service';
@@ -380,7 +375,8 @@ import TongueSample from './TongueSample.vue';
 import AssignDialog from './AssignDialog.vue';
 const props = defineProps<{ elder: Elder; detail: boolean }>();
 const app = useV2(),
-  route = useRoute();
+  route = useRoute(),
+  router = useRouter();
 const tabs = [
   { key: 'overview', label: '健康概览' },
   { key: 'constitution', label: '体质与舌象' },
@@ -391,19 +387,42 @@ const tabs = [
 const active = computed(() =>
   tabs.some((t) => t.key === route.query.tab) ? String(route.query.tab) : 'overview',
 );
-const query = computed(() => ({ q: String(route.query.q || '') }));
-const search = ref(String(route.query.q || '')),
+const filterOptions = ['全部状态', '今日评估', '待审核', '待复评', '待建档', '数据不足', '已过期'];
+const sortOptions = ['床位排序', '尿湿频次降序', '待办数量降序'];
+const search = ref(''),
   area = ref('全部区域'),
   filter = ref('全部状态'),
   level = ref(0),
   sort = ref('床位排序');
+const query = computed(() => {
+  const filters: Record<string, string> = {};
+  if (search.value) filters.q = search.value;
+  if (area.value !== '全部区域') filters.area = area.value;
+  if (filter.value !== '全部状态') filters.filter = filter.value;
+  if (level.value) filters.level = String(level.value);
+  if (sort.value !== '床位排序') filters.sort = sort.value;
+  return filters;
+});
 watch(
-  () => route.query.filter,
-  () => {
-    filter.value = String(route.query.filter || '全部状态');
+  () => route.query,
+  (params) => {
+    search.value = typeof params.q === 'string' ? params.q : '';
+    area.value = params.area === 'A 区' || params.area === 'B 区' ? params.area : '全部区域';
+    filter.value = filterOptions.find((option) => option === params.filter) ?? filterOptions[0];
+    level.value = ['1', '2', '3'].includes(String(params.level)) ? Number(params.level) : 0;
+    sort.value = sortOptions.find((option) => option === params.sort) ?? sortOptions[0];
   },
   { immediate: true },
 );
+watch(query, (filters) => {
+  if (props.detail || route.params.section !== 'elders') return;
+  if (
+    Object.keys(route.query).length === Object.keys(filters).length &&
+    Object.entries(filters).every(([key, value]) => route.query[key] === value)
+  )
+    return;
+  void router.replace(demoTo('elders', undefined, undefined, filters));
+});
 const people = computed(() =>
   app.state.elders
     .filter((e) => {
@@ -416,6 +435,8 @@ const people = computed(() =>
         return false;
       if (filter.value === '待审核')
         return app.allAssessments(e.id).some((a) => ['待审核', '需补采'].includes(a.status));
+      if (filter.value === '今日评估')
+        return app.allAssessments(e.id).some((a) => day(a.at) === day(app.state.clock));
       if (filter.value === '待复评')
         return !app.effectiveAssessment(e.id) || app.openTasks(e.id).some((t) => t.kind === '健康复评');
       if (filter.value === '待建档') return e.status === '待建档';
@@ -487,9 +508,11 @@ const visibleEvents = computed(() =>
 );
 const displayEvents: EventKind[] = ['人工确认尿湿', '辅助如厕', '更换纸尿裤', '设备离线'];
 const timeline = computed(() => {
+  const observations = app.observations(props.elder.id);
+  const completed = new Set(observations.map((row) => row.taskId).filter(Boolean));
   const e: Observation[] = app
     .events(props.elder.id, 56)
-    .filter((x) => displayEvents.includes(x.kind))
+    .filter((row) => displayEvents.includes(row.kind) && !completed.has(row.taskId))
     .map((r) => ({
       id: r.id,
       elderId: r.elderId,
@@ -500,7 +523,7 @@ const timeline = computed(() => {
       unit: '',
       note: r.kind,
     }));
-  return [...app.observations(props.elder.id), ...e]
+  return [...observations, ...e]
     .filter((x) => recordFilter.value === '全部记录' || x.kind === recordFilter.value)
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 35);

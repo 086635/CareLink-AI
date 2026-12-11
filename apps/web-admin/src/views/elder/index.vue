@@ -1,5 +1,6 @@
 <template>
-  <div class="page">
+  <div class="page-stack">
+    <PageHeading title="健康档案" description="按姓名查找长者，翻阅手记、床位与照护记录。" />
     <el-card shadow="never">
       <template #header>
         <div class="panel-header">
@@ -91,12 +92,14 @@
 </template>
 
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { UserRole } from '@carelink/shared-types';
 import type { ElderDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { createElder, fetchElders, updateElder } from '@/api/elders';
+import { fetchBeds } from '@/api/organization';
 import { useAuthStore } from '@/stores/auth';
 
 const router = useRouter();
@@ -137,16 +140,12 @@ function mobilityLabel(mobility: string): string {
 }
 
 async function load() {
-  const res = await http.get<ElderDto[]>('/v1/elders', {
-    params: { keyword: keyword.value || undefined },
-  });
+  const res = await fetchElders(keyword.value || undefined);
   list.value = res.data;
 }
 
 async function loadBeds() {
-  const res = await http.get<{ id: string; label: string; bedStatus: string; elderId: string | null }[]>(
-    '/v1/locations/beds',
-  );
+  const res = await fetchBeds();
   beds.value = res.data;
 }
 
@@ -202,9 +201,9 @@ async function onSubmit() {
       careNotes: dialog.form.careNotes || undefined,
     };
     if (dialog.mode === 'create') {
-      await http.post('/v1/elders', payload);
+      await createElder(payload);
     } else {
-      await http.put(`/v1/elders/${dialog.form.id}`, payload);
+      await updateElder(dialog.form.id, payload);
     }
     dialog.visible = false;
     await load();
@@ -219,13 +218,10 @@ async function onSubmit() {
 </script>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

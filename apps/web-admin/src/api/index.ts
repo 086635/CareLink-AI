@@ -1,14 +1,18 @@
-import { createApiClient, ApiError } from '@carelink/api-client';
-import { useAuthStore } from '@/stores/auth';
-import router from '@/router';
+import { createApiClient } from '@carelink/api-client';
+
+type Session = {
+  getToken: () => string | null;
+  onUnauthorized: () => void;
+};
+
+let session: Session | undefined;
+
+export function configureApiSession(value: Session) {
+  session = value;
+}
 
 export const http = createApiClient({
   baseURL: '/api',
-  getToken: () => useAuthStore().token,
-  onUnauthorized: () => {
-    useAuthStore().clear();
-    router.push('/login');
-  },
+  getToken: () => session?.getToken() ?? null,
+  onUnauthorized: () => session?.onUnauthorized(),
 });
-
-export { ApiError };

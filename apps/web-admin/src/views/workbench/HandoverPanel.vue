@@ -91,8 +91,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import type { CaregiverDto, CareTaskDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import type { CaregiverDto, CareTaskDto, HandoverDto } from '@carelink/shared-types';
+import { createHandover, fetchHandover, fetchHandovers, type HandoverDetailItem } from '@/api/handovers';
+import { fetchCaregivers } from '@/api/organization';
+import { fetchTasks } from '@/api/tasks';
 
 const form = reactive({
   toCaregiverId: '',
@@ -103,8 +105,8 @@ const submitting = ref(false);
 const caregivers = ref<CaregiverDto[]>([]);
 const myTasks = ref<CareTaskDto[]>([]);
 const selectedTasks = ref<CareTaskDto[]>([]);
-const history = ref<{ id: string; handedOverAt: string; fromCaregiverId: string; toCaregiverId: string; itemCount: number }[]>([]);
-const detailDialog = reactive<{ visible: boolean; items: { taskId: string; ownerBefore: string | null; ownerAfter: string | null; task: { status: string } | null }[] }>({
+const history = ref<HandoverDto[]>([]);
+const detailDialog = reactive<{ visible: boolean; items: HandoverDetailItem[] }>({
   visible: false,
   items: [],
 });
@@ -160,13 +162,9 @@ function formatTime(value: string): string {
 
 async function load() {
   const [cgRes, taskRes, historyRes] = await Promise.all([
-    http.get<CaregiverDto[]>('/v1/caregivers'),
-    http.get<{ list: CareTaskDto[] }>('/v1/tasks', {
-      params: { status: 'UNASSIGNED,UNCLAIMED,PROCESSING', page: 1, pageSize: 100 },
-    }),
-    http.get<{ list: typeof history.value }>('/v1/handovers', {
-      params: { page: 1, pageSize: 10 },
-    }),
+    fetchCaregivers(),
+    fetchTasks({ status: 'UNASSIGNED,UNCLAIMED,PROCESSING', page: 1, pageSize: 100 }),
+    fetchHandovers(1, 10),
   ]);
   caregivers.value = cgRes.data;
   myTasks.value = taskRes.data.list;
@@ -186,7 +184,7 @@ async function onSubmit() {
   }
   submitting.value = true;
   try {
-    await http.post('/v1/handovers', {
+    await createHandover({
       toCaregiverId: form.toCaregiverId,
       shiftFrom: (form.shiftFrom as Date).toISOString(),
       shiftTo: (form.shiftTo as Date).toISOString(),
@@ -202,7 +200,7 @@ async function onSubmit() {
 }
 
 async function openDetail(row: { id: string }) {
-  const res = await http.get<{ items: typeof detailDialog.items }>(`/v1/handovers/${row.id}`);
+  const res = await fetchHandover(row.id);
   detailDialog.items = res.data.items;
   detailDialog.visible = true;
 }

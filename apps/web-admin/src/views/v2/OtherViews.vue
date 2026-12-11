@@ -14,7 +14,7 @@
       </div>
       <label class="cv-inline-field"><input type="checkbox" v-model="onlyOffline" />只看离线</label>
       <ul class="cv-list">
-        <li v-for="e in devices" :key="e.id">
+        <li v-for="e in devices" :key="e.id" :class="{ 'cv-device-target': e.id === route.params.elderId }">
           <div>
             <b>传感器 CL-{{ e.id.slice(1) }} · {{ e.name }}</b>
             <p class="cv-subtitle">{{ e.area }} {{ e.bed }} 床 · 采集覆盖 {{ e.coverage }}%</p>
@@ -129,13 +129,15 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { dateTime } from './fixtures';
 import { demoTo } from './nav';
 import { useV2 } from './service';
 defineProps<{ section: string }>();
+const route = useRoute();
 const app = useV2(),
-  onlyOffline = ref(false),
+  onlyOffline = ref(route.query.filter === '离线'),
   message = ref(''),
   experiment = ref(0),
   feedback = ref('全部');
@@ -146,6 +148,12 @@ const titles: Record<string, string> = {
   models: '模型实验室',
 };
 const devices = computed(() => app.state.elders.filter((e) => !onlyOffline.value || e.device === '离线'));
+watch(
+  () => route.query.filter,
+  (filter) => {
+    onlyOffline.value = filter === '离线';
+  },
+);
 const models = [
   ['舌体检测与分割', 'YOLO（候选）', '合成舌照 → 区域', 'mAP、IoU/Dice', '模拟'],
   ['舌象特征提取', 'CNN / 图像分析（候选）', '舌面 → 色、苔与局部特征', 'Macro-F1', '模拟'],
@@ -209,3 +217,10 @@ function saveJson() {
   window.setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 </script>
+<style scoped>
+.cv-device-target {
+  background: #edf1e8;
+  box-shadow: inset 2px 0 #366151;
+  padding-inline: 10px;
+}
+</style>

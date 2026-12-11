@@ -5,25 +5,27 @@
         ref="canvas"
         role="img"
         :aria-label="description"
+        @pointerdown="pick"
         @pointermove="pick"
-        @pointerleave="point = -1"
+        @pointerleave="clearHover"
       />
       <output v-if="point >= 0" class="cv-chart-tip" :style="{ left: tipLeft }"
-        >{{ labelAt(point) }} · {{ values[point] }}{{ unit }}</output
+        >{{ labelAt(point) }} · {{ displayValue(values[point]) }}</output
       >
     </div>
     <div class="cv-chart-axis" aria-hidden="true">
       <span v-for="(item, i) in labels" :key="i">{{ item }}</span>
     </div>
-    <label v-if="inspect && values.length" class="cv-inspect"
+    <label v-if="inspect && values.length > 1" class="cv-inspect"
       ><span>查看节点</span
       ><input
         type="range"
         min="0"
         :max="values.length - 1"
         :value="Math.max(0, point)"
+        :aria-valuetext="labelAt(Math.max(0, point)) + ' · ' + displayValue(values[Math.max(0, point)])"
         @input="point = Number(($event.target as HTMLInputElement).value)"
-      /><span>{{ point >= 0 ? labelAt(point) + ' · ' + values[point] + unit : '' }}</span></label
+      /><span>{{ point >= 0 ? labelAt(point) + ' · ' + displayValue(values[point]) : '' }}</span></label
     >
   </div>
 </template>
@@ -48,13 +50,17 @@ const canvas = ref<HTMLCanvasElement>(),
   point = ref(-1);
 const description = computed(() =>
   props.values.length
-    ? '模拟图表，' + props.values.map((x, i) => labelAt(i) + ' ' + x + props.unit).join('，')
+    ? '模拟图表，' + props.values.map((x, i) => labelAt(i) + ' ' + displayValue(x)).join('，')
     : '暂无数据',
 );
 const tipLeft = computed(
   () => Math.min(82, Math.max(10, (point.value / (props.values.length - 1 || 1)) * 100)) + '%',
 );
 let observer: ResizeObserver | undefined;
+function displayValue(value: number) {
+  if (!props.levels) return value + props.unit;
+  return value > 60 ? '高' : value > 36 ? '中' : '低';
+}
 function labelAt(index: number) {
   return (
     props.pointLabels?.[index] ||
@@ -65,13 +71,15 @@ function labelAt(index: number) {
 function pick(event: PointerEvent) {
   if (!props.inspect || !canvas.value) return;
   const rect = canvas.value.getBoundingClientRect();
-  point.value = Math.max(
-    0,
-    Math.min(
-      props.values.length - 1,
-      Math.round(((event.clientX - rect.left - 36) / (rect.width - 46)) * (props.values.length - 1)),
-    ),
-  );
+  const fraction = (event.clientX - rect.left - 36) / Math.max(1, rect.width - 43);
+  const index =
+    props.kind === 'bar'
+      ? Math.floor(fraction * props.values.length)
+      : Math.round(fraction * (props.values.length - 1));
+  point.value = Math.max(0, Math.min(props.values.length - 1, index));
+}
+function clearHover(event: PointerEvent) {
+  if (event.pointerType !== 'touch') point.value = -1;
 }
 function draw() {
   const el = canvas.value,
@@ -89,7 +97,7 @@ function draw() {
     bottom = height - 9;
   const max = props.max || Math.max(1, ...props.values) * 1.12;
   const slot = (right - left) / Math.max(1, props.values.length - 1);
-  const x = (i: number) => left + slot * i;
+  const x = (i: number) => (props.values.length === 1 ? (left + right) / 2 : left + slot * i);
   const y = (n: number) => bottom - ((bottom - top) * n) / max;
   if (props.band) {
     ctx.fillStyle = '#bdd8ae66';
@@ -130,22 +138,24 @@ function draw() {
       ctx.bezierCurveTo(mid, y(props.values[i - 1]), mid, y(n), x(i), y(n));
     });
   };
-  const fill = ctx.createLinearGradient(0, top, 0, bottom);
-  fill.addColorStop(0, '#83b79885');
-  fill.addColorStop(1, '#e7f2e800');
-  ctx.beginPath();
-  trace();
-  ctx.lineTo(right, bottom);
-  ctx.lineTo(left, bottom);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.beginPath();
-  trace();
-  ctx.strokeStyle = '#39785e';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  const marked = point.value >= 0 ? [point.value] : props.band || [];
+  if (props.values.length > 1) {
+    const fill = ctx.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, '#83b79885');
+    fill.addColorStop(1, '#e7f2e800');
+    ctx.beginPath();
+    trace();
+    ctx.lineTo(right, bottom);
+    ctx.lineTo(left, bottom);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.beginPath();
+    trace();
+    ctx.strokeStyle = '#39785e';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  const marked = props.values.length === 1 ? [0] : point.value >= 0 ? [point.value] : props.band || [];
   for (const i of marked) {
     if (props.values[i] == null) continue;
     ctx.beginPath();

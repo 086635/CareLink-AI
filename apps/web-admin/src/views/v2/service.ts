@@ -11,6 +11,7 @@ import {
 } from './fixtures';
 import type {
   Assessment,
+  AssessmentKind,
   AssessmentStatus,
   DemoRole,
   DemoState,
@@ -21,12 +22,15 @@ import type {
   RiskWindow,
   Task,
   TaskKind,
+  WardIncident,
+  WardHandover,
 } from './types';
 
 const STORAGE = 'carelink-v2-sim-2';
 const sleep = () => new Promise<void>((resolve) => window.setTimeout(resolve, 280));
 const id = (prefix: string) => prefix + '-' + crypto.randomUUID();
 export const roles: DemoRole[] = ['主管', '护理员', '审核员', '研发'];
+export const caregivers = ['赵宁', '王萍'] as const;
 export const recordKinds = [
   '饮水',
   '饮食',
@@ -47,7 +51,15 @@ export const eventKinds: EventKind[] = [
   '更换纸尿裤',
   '设备离线',
 ];
-export const taskKinds: TaskKind[] = ['预测性检查', '健康复评', '常规检查', '实际尿湿', '设备异常'];
+export const taskKinds: TaskKind[] = [
+  '预测性检查',
+  '健康复评',
+  '常规检查',
+  '实际尿湿',
+  '设备异常',
+  '跌倒核查',
+  '预算巡检',
+];
 export const results = [
   '已检查，未发现需更换情况',
   '已协助如厕',
@@ -56,6 +68,7 @@ export const results = [
   '未执行',
   '需继续跟进',
 ];
+export const fallResults = ['已到场并登记处置', '现场核实为日常动作'];
 
 function readSaved(raw: string | null): DemoState | undefined {
   try {
@@ -85,10 +98,14 @@ function serializable(state: DemoState): DemoState {
   // 仅结构化演示值进入存储。用户输入的自由文本与测试图像仅在当前会话保留。
   const initial = createFixtures(new Date(state.clock));
   const baseNotes = new Map(initial.observations.map((r) => [r.id, r.note]));
+  const taskResults = new Map(state.tasks.map((task) => [task.id, task.result]));
   return {
     ...state,
     elders: state.elders.map((r) => ({ ...r, conditions: '', allergies: '', medications: '' })),
-    observations: state.observations.map((r) => ({ ...r, note: baseNotes.get(r.id) || '' })),
+    observations: state.observations.map((r) => ({
+      ...r,
+      note: r.taskId ? (taskResults.get(r.taskId) ?? '') : (baseNotes.get(r.id) ?? ''),
+    })),
     assessments: state.assessments.map((r) => ({
       ...r,
       note: '',
@@ -103,6 +120,7 @@ function serializable(state: DemoState): DemoState {
 export const useV2 = defineStore('carelink-v2', () => {
   const state = shallowRef(loadState());
   const role = ref<DemoRole>('主管');
+  const caregiver = ref<(typeof caregivers)[number]>(caregivers[0]);
   const selected = ref(state.value.elders[0].id);
   const version = ref('模拟 v0.1');
   const threshold = ref(60);
@@ -155,19 +173,35 @@ export const useV2 = defineStore('carelink-v2', () => {
       )
       .sort((a, b) => b.at.localeCompare(a.at));
   const confirmed = (key: string, days: number) => events(key, days, '人工确认尿湿');
-  const latestDraft = (key: string) => state.value.drafts[key] ?? newDraft(state.value.clock);
+  const draftKey = (elderId: string, kind: AssessmentKind) => elderId + ':' + kind;
+  function savedDraft(elderId: string, kind: AssessmentKind) {
+    const legacy = state.value.drafts[elderId];
+    return state.value.drafts[draftKey(elderId, kind)] ?? (legacy?.kind === kind ? legacy : undefined);
+  }
+
+  function latestDraft(elderId: string, kind: AssessmentKind): Draft {
+    return savedDraft(elderId, kind) ?? { ...newDraft(state.value.clock), kind };
+  }
+
+  function withoutDraft(elderId: string, kind: AssessmentKind) {
+    const drafts = { ...state.value.drafts };
+    delete drafts[draftKey(elderId, kind)];
+    if (drafts[elderId]?.kind === kind) delete drafts[elderId];
+    return drafts;
+  }
 
   function saveDraft(key: string, draft: Draft) {
     if (elderById(key))
       save({
         ...state.value,
-        drafts: { ...state.value.drafts, [key]: { ...draft, answers: [...draft.answers] } },
+        drafts: {
+          ...withoutDraft(key, draft.kind),
+          [draftKey(key, draft.kind)]: { ...draft, answers: [...draft.answers] },
+        },
       });
   }
-  function dropDraft(key: string) {
-    const drafts = { ...state.value.drafts };
-    delete drafts[key];
-    save({ ...state.value, drafts });
+  function dropDraft(key: string, kind: AssessmentKind) {
+    save({ ...state.value, drafts: withoutDraft(key, kind) });
   }
   function addObservation(key: string, draft: Draft) {
     const row: Observation = {
@@ -180,8 +214,7 @@ export const useV2 = defineStore('carelink-v2', () => {
       unit: draft.unit,
       note: draft.note,
     };
-    const drafts = { ...state.value.drafts };
-    delete drafts[key];
+    const drafts = withoutDraft(key, draft.kind);
     save({ ...state.value, drafts, observations: [row, ...state.value.observations] });
     return row;
   }
@@ -190,6 +223,7 @@ export const useV2 = defineStore('carelink-v2', () => {
       saveDraft(key, draft);
       return;
     }
+    const quality = draft.sample === null ? '未评估' : draft.quality;
     const row: Assessment = {
       id: id('assessment'),
       elderId: key,
@@ -198,15 +232,14 @@ export const useV2 = defineStore('carelink-v2', () => {
       source: draft.source,
       answers: [...draft.answers],
       scores: draft.kind === '完整评估' ? demoScores(draft.answers) : [],
-      quality: draft.quality,
+      quality,
       sample: draft.sample,
-      features: mockFeatures(draft.sample, draft.quality),
-      status: draft.quality === '需重采' ? '需补采' : '待审核',
+      features: mockFeatures(draft.sample, quality),
+      status: quality === '合格' ? '待审核' : '需补采',
       note: draft.note,
       reviews: [],
     };
-    const drafts = { ...state.value.drafts };
-    delete drafts[key];
+    const drafts = withoutDraft(key, draft.kind);
     save({ ...state.value, drafts, assessments: [row, ...state.value.assessments] });
     return row;
   }
@@ -215,14 +248,17 @@ export const useV2 = defineStore('carelink-v2', () => {
     if (!canReview.value) return '请切换审核员（演示）。';
     if (!found || found.status === '已归档') return '该评估已归档或不存在。';
     if (target === '已归档' && found.status !== '已审核') return '请先确认审核。';
-    if (target === '已审核' && found.quality !== '合格') return '该舌象需补采，经核查后再确认。';
+    if (target === '已审核' && (found.sample === null || found.quality !== '合格'))
+      return '该舌象需补采，经核查后再确认。';
     const row = {
       ...found,
       status: target,
       reviews: [...found.reviews, { at: nextTime(), action: target, note: comment }],
-      features: found.features.map((f, i) =>
-        features?.[i] && features[i] !== f.value ? { ...f, revised: features[i] } : f,
-      ),
+      features: found.features.map((feature, index) => {
+        const submitted = features?.[index];
+        if (!submitted || target !== '已审核') return feature;
+        return { ...feature, revised: submitted === feature.value ? undefined : submitted };
+      }),
     };
     const newRows =
       target === '已归档'
@@ -341,23 +377,26 @@ export const useV2 = defineStore('carelink-v2', () => {
       ],
     });
   }
-  function claim(key: string) {
+  function canWork(row: Task, mobile = false) {
+    return (
+      (!mobile && role.value === '主管') ||
+      ((mobile || role.value === '护理员') && row.by === caregiver.value)
+    );
+  }
+  function claim(key: string, mobile = false) {
     const row = state.value.tasks.find((t) => t.id === key);
-    if (!row || row.status !== '待认领' || !['护理员', '主管'].includes(role.value)) return;
+    if (!row || row.status !== '待认领' || !canWork(row, mobile)) return false;
     save({
       ...state.value,
       tasks: state.value.tasks.map((t) => (t.id === key ? { ...t, status: '处理中' } : t)),
     });
+    return true;
   }
-  function complete(key: string, result: string, note: string, intervention: boolean) {
+  function complete(key: string, result: string, note: string, intervention: boolean, mobile = false) {
     const row = state.value.tasks.find((t) => t.id === key);
-    if (
-      !row ||
-      row.status !== '处理中' ||
-      !['护理员', '主管'].includes(role.value) ||
-      !results.includes(result)
-    )
-      return false;
+    if (!row || row.status !== '处理中' || !canWork(row, mobile)) return false;
+    const allowedResults = row.kind === '跌倒核查' ? fallResults : results;
+    if (!allowedResults.includes(result)) return false;
     if (result === '未执行' && !note.trim()) return false;
     const at = nextTime();
     const tasks = state.value.tasks.map((t) =>
@@ -367,7 +406,7 @@ export const useV2 = defineStore('carelink-v2', () => {
             status: result === '未执行' ? ('未执行' as const) : ('已完成' as const),
             result,
             note,
-            intervention,
+            intervention: result !== '未执行' && intervention,
             doneAt: at,
           }
         : t,
@@ -376,8 +415,8 @@ export const useV2 = defineStore('carelink-v2', () => {
       id: id('obs'),
       elderId: row.elderId,
       at,
-      kind: '排泄照护',
-      source: '模拟护理反馈',
+      kind: row.kind === '跌倒核查' ? '症状' : '排泄照护',
+      source: row.kind === '跌倒核查' ? '模拟跌倒核查' : '模拟护理反馈',
       value: null,
       unit: '',
       note: result + (note ? ' · ' + note : ''),
@@ -385,7 +424,16 @@ export const useV2 = defineStore('carelink-v2', () => {
     };
     const log =
       result === '实际确认尿湿'
-        ? [{ id: id('evt'), elderId: row.elderId, at, kind: '人工确认尿湿' as const, source: '模拟护理反馈' }]
+        ? [
+            {
+              id: id('evt'),
+              elderId: row.elderId,
+              at,
+              kind: '人工确认尿湿' as const,
+              source: '模拟护理反馈',
+              taskId: key,
+            },
+          ]
         : [];
     save({
       ...state.value,
@@ -402,14 +450,22 @@ export const useV2 = defineStore('carelink-v2', () => {
   function reset() {
     const next = createFixtures();
     role.value = '主管';
+    caregiver.value = caregivers[0];
     selected.value = next.elders[0].id;
     version.value = '模拟 v0.1';
     threshold.value = 60;
     save(next);
   }
+  function saveWardIncidents(wardIncidents: WardIncident[]) {
+    save({ ...state.value, wardIncidents });
+  }
+  function saveWardHandover(wardHandover: WardHandover) {
+    save({ ...state.value, wardHandover });
+  }
   return {
     state,
     role,
+    caregiver,
     selected,
     version,
     threshold,
@@ -428,6 +484,7 @@ export const useV2 = defineStore('carelink-v2', () => {
     events,
     confirmed,
     latestDraft,
+    savedDraft,
     saveDraft,
     dropDraft,
     addObservation,
@@ -438,9 +495,12 @@ export const useV2 = defineStore('carelink-v2', () => {
     addTask,
     dismissed,
     dismiss,
+    canWork,
     claim,
     complete,
     handover,
     reset,
+    saveWardIncidents,
+    saveWardHandover,
   };
 });

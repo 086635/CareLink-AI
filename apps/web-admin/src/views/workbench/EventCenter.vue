@@ -93,21 +93,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { http } from '@/api';
-
-interface EventRow {
-  id: string;
-  eventType: string;
-  status: string;
-  elderName: string | null;
-  deviceNo: string;
-  signalCount: number;
-  triggeredAt: string;
-  simulated: boolean;
-  falseAlarmReason: string | null;
-  triggerEvidence: Record<string, unknown> | null;
-  transitionLogs: { id: string; fromStatus: string | null; toStatus: string; reason: string | null; createdAt: string }[];
-}
+import { confirmFalseAlarm, fetchEvent, fetchEvents, type EventRow } from '@/api/events';
 
 const query = reactive({ status: 'PENDING_CHECK', eventType: '' });
 const rows = ref<EventRow[]>([]);
@@ -134,16 +120,14 @@ function formatTime(value: string): string {
 }
 
 async function load() {
-  const res = await http.get<{ list: EventRow[] }>('/v1/events', {
-    params: { status: query.status, eventType: query.eventType || undefined, page: 1, pageSize: 50 },
-  });
+  const res = await fetchEvents({ status: query.status, eventType: query.eventType || undefined, page: 1, pageSize: 50 });
   rows.value = res.data.list;
 }
 
 onMounted(load);
 
 async function openDetail(row: EventRow) {
-  const res = await http.get<EventRow>(`/v1/events/${row.id}`);
+  const res = await fetchEvent(row.id);
   detailDialog.data = res.data;
   detailDialog.visible = true;
 }
@@ -161,9 +145,7 @@ async function onFalseAlarm() {
   }
   falseAlarmDialog.loading = true;
   try {
-    await http.post(`/v1/events/${falseAlarmDialog.eventId}/false-alarm`, {
-      reason: falseAlarmDialog.reason,
-    });
+    await confirmFalseAlarm(falseAlarmDialog.eventId, falseAlarmDialog.reason);
     falseAlarmDialog.visible = false;
     await load();
     ElMessage.success('事件已误报关闭，原因已保留');

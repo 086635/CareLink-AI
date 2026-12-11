@@ -31,15 +31,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { http } from '@/api';
+import { fetchRules, updateRule, type CareRule } from '@/api/system';
 
-interface RuleRow {
-  id: string;
-  ruleKey: string;
-  description: string | null;
-  ruleValue: Record<string, unknown>;
-  ruleValueText: string;
-}
+type RuleRow = CareRule & { ruleValueText: string };
 
 const rules = ref<RuleRow[]>([]);
 const saving = ref(false);
@@ -47,8 +41,8 @@ const saving = ref(false);
 onMounted(load);
 
 async function load() {
-  const res = await http.get<RuleRow[]>('/v1/rules');
-  rules.value = res.data.map((r: RuleRow) => ({
+  const res = await fetchRules();
+  rules.value = res.data.map((r) => ({
     ...r,
     ruleValueText: JSON.stringify(r.ruleValue, null, 2),
   }));
@@ -65,7 +59,7 @@ async function onSave() {
         ElMessage.error(`${rule.ruleKey} 的配置值不是合法 JSON`);
         return;
       }
-      await http.put(`/v1/rules/${rule.id}`, { ruleValue: parsed });
+      await updateRule(rule.id, parsed);
     }
     ElMessage.success('保存成功，已即时生效');
     await load();
@@ -80,6 +74,8 @@ async function onSave() {
 <style scoped>
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

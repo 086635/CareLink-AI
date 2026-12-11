@@ -1,21 +1,29 @@
 <template>
-  <div class="page">
-    <van-nav-bar title="在护老人" />
+  <div class="mobile-page">
+    <MobileHeading title="在护老人" description="查看床位、护理等级与设备监测状态。" />
     <van-pull-refresh v-model="refreshing" @refresh="load">
-      <div v-if="elders.length === 0" class="empty">
-        <van-empty description="暂无在护老人" />
+      <div v-if="error" class="mobile-empty list-state" role="alert">
+        {{ error }} <van-button size="small" type="primary" plain @click="load">重试</van-button>
       </div>
-      <div v-for="e in elders" :key="e.elderId" class="elder-card" @click="goElder(e)">
-        <div class="elder-info">
-          <div class="elder-name">{{ e.elderName }}</div>
-          <div class="elder-bed">{{ e.bedLabel ?? '未分床' }} · 护理等级 L{{ e.careLevel }}</div>
-        </div>
-        <van-tag
-          :type="e.monitorStatus === 'NORMAL' ? 'success' : e.monitorStatus === 'PENDING_CHECK' ? 'warning' : 'default'"
-          size="large"
+      <div v-else-if="!elders.length" class="mobile-empty">
+        <van-loading v-if="loading" class="list-state" size="24">正在加载</van-loading>
+        <van-empty v-else description="暂无在护老人" image-size="76" />
+      </div>
+      <div v-if="elders.length" class="mobile-stack">
+        <component
+          :is="elder.monitorStatus === 'NORMAL' ? 'article' : 'button'"
+          v-for="elder in elders"
+          :key="elder.elderId"
+          class="mobile-surface elder-card"
+          @click="goElder(elder)"
         >
-          {{ statusLabel(e.monitorStatus) }}
-        </van-tag>
+          <span class="elder-avatar" aria-hidden="true">{{ elder.elderName.slice(0, 1) }}</span>
+          <span class="elder-info"
+            ><strong>{{ elder.elderName }}</strong
+            ><small>{{ elder.bedLabel ?? '未分床' }} · 护理等级 L{{ elder.careLevel }}</small></span
+          >
+          <van-tag :type="statusTone[elder.monitorStatus]" plain>{{ statusLabel[elder.monitorStatus] }}</van-tag>
+        </component>
       </div>
     </van-pull-refresh>
   </div>
@@ -24,52 +32,35 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { showToast } from 'vant';
-import { http } from '@/api';
-
-interface ElderOverviewItem {
-  elderId: string;
-  elderName: string;
-  bedLabel: string | null;
-  careLevel: number;
-  monitorStatus: 'NORMAL' | 'PENDING_CHECK' | 'OFFLINE_UNKNOWN';
-  deviceNo: string | null;
-  deviceOnlineStatus: string | null;
-  pendingEventCount: number;
-}
+import { fetchEldersOverview, type ElderOverviewItem } from '@/api/caregivers';
+import MobileHeading from '@/components/MobileHeading.vue';
 
 const elders = ref<ElderOverviewItem[]>([]);
 const refreshing = ref(false);
+const loading = ref(true);
+const error = ref('');
 
-// R005：设备离线时显示"离线/未知"，不显示正常或干燥
-function statusLabel(status: ElderOverviewItem['monitorStatus']): string {
-  switch (status) {
-    case 'NORMAL':
-      return '正常';
-    case 'PENDING_CHECK':
-      return '待核查';
-    case 'OFFLINE_UNKNOWN':
-      return '离线/未知';
-    default:
-      return status;
-  }
-}
+const statusLabel = { NORMAL: '正常', PENDING_CHECK: '待核查', OFFLINE_UNKNOWN: '离线/未知' };
+const statusTone = { NORMAL: 'success', PENDING_CHECK: 'warning', OFFLINE_UNKNOWN: 'default' } as const;
 
 async function load() {
   try {
-    const res = await http.get<{ list: ElderOverviewItem[] }>('/v1/caregivers/me/elders-overview');
+    const res = await fetchEldersOverview();
     elders.value = res.data.list;
-  } catch (err) {
-    showToast((err as Error).message);
+    error.value = '';
+  } catch (cause) {
+    error.value = (cause as Error).message;
   } finally {
     refreshing.value = false;
+    loading.value = false;
   }
 }
 
-function goElder(e: ElderOverviewItem) {
-  if (e.monitorStatus === 'OFFLINE_UNKNOWN') {
-    showToast(`${e.elderName}：监测设备离线或未绑定，请安排人工检查（R005）`);
-  } else if (e.monitorStatus === 'PENDING_CHECK') {
-    showToast(`${e.elderName}：有 ${e.pendingEventCount} 项待核查事件，请在待办中处理`);
+function goElder(elder: ElderOverviewItem) {
+  if (elder.monitorStatus === 'OFFLINE_UNKNOWN') {
+    showToast(`${elder.elderName}：监测设备离线或未绑定，请安排人工检查`);
+  } else if (elder.monitorStatus === 'PENDING_CHECK') {
+    showToast(`${elder.elderName}：有 ${elder.pendingEventCount} 项待核查事件，请在待办中处理`);
   }
 }
 
@@ -77,28 +68,45 @@ onMounted(load);
 </script>
 
 <style scoped>
-.page {
-  min-height: 100%;
-}
-.empty {
-  padding: 64px 0;
-}
 .elder-card {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin: 12px 16px;
-  padding: 16px;
-  background: #fff;
-  border-radius: 12px;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  color: var(--care-text);
 }
-.elder-name {
+button.elder-card {
+  cursor: pointer;
+}
+.elder-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 10px;
+  background: var(--care-primary-soft);
+  color: var(--care-primary);
+  font-weight: 700;
+}
+.elder-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.elder-info strong {
   font-size: 16px;
-  font-weight: 600;
+  overflow-wrap: anywhere;
 }
-.elder-bed {
-  color: #969799;
+.elder-info small {
+  color: var(--care-muted);
   font-size: 12px;
-  margin-top: 4px;
+}
+.list-state {
+  padding: 18px;
+  text-align: center;
 }
 </style>

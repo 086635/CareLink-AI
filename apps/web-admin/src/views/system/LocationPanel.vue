@@ -45,7 +45,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { LocationLevel } from '@carelink/shared-types';
 import type { LocationDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { createLocation, fetchLocationTree, renameLocation } from '@/api/organization';
 
 const treeData = ref<LocationDto[]>([]);
 
@@ -78,7 +78,7 @@ function levelLabel(level: string): string {
 }
 
 async function loadTree() {
-  const res = await http.get<LocationDto[]>('/v1/locations/tree');
+  const res = await fetchLocationTree();
   treeData.value = res.data;
 }
 
@@ -115,13 +115,13 @@ async function onSubmit() {
   dialog.loading = true;
   try {
     if (dialog.mode === 'create') {
-      await http.post('/v1/locations', {
+      await createLocation({
         parentId: dialog.parentId ?? undefined,
         level: dialog.level,
         name: dialog.name,
       });
     } else {
-      await http.put(`/v1/locations/${dialog.editId}`, { name: dialog.name });
+      await renameLocation(dialog.editId, dialog.name);
     }
     dialog.visible = false;
     await loadTree();
@@ -137,6 +137,8 @@ async function onSubmit() {
 <style scoped>
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

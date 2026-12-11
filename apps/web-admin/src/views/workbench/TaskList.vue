@@ -156,9 +156,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { UserRole } from '@carelink/shared-types';
+import { CareResult, CheckResult, UserRole } from '@carelink/shared-types';
 import type { CaregiverDto, CareTaskDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { assignTask, cancelTask, claimTask, fetchTasks, transferTask } from '@/api/tasks';
+import { fetchCaregivers } from '@/api/organization';
+import { recordQuickChange } from '@/api/records';
 import { useAuthStore } from '@/stores/auth';
 
 const auth = useAuthStore();
@@ -174,8 +176,8 @@ const quickDialog = reactive({
   loading: false,
   taskId: '',
   form: {
-    checkResult: 'CONFIRMED_MOISTURE',
-    careResult: 'CHANGED',
+    checkResult: CheckResult.CONFIRMED_MOISTURE,
+    careResult: CareResult.CHANGED,
     note: '',
     skinAbnormal: false,
   },
@@ -230,26 +232,19 @@ function formatTime(value: string): string {
 }
 
 async function load() {
-  const res = await http.get<{ list: CareTaskDto[] }>('/v1/tasks', {
-    params: {
-      status: query.status,
-      assignee: query.onlyMine ? 'me' : undefined,
-      page: 1,
-      pageSize: 50,
-    },
-  });
+  const res = await fetchTasks({ status: query.status, assignee: query.onlyMine ? 'me' : undefined, page: 1, pageSize: 50 });
   rows.value = res.data.list;
 }
 
 onMounted(async () => {
   await load();
-  const res = await http.get<CaregiverDto[]>('/v1/caregivers');
+  const res = await fetchCaregivers();
   caregivers.value = res.data;
 });
 
 async function onClaim(row: CareTaskDto) {
   try {
-    await http.post(`/v1/tasks/${row.id}/claim`);
+    await claimTask(row.id);
     ElMessage.success('认领成功');
     await load();
   } catch (err) {
@@ -259,7 +254,7 @@ async function onClaim(row: CareTaskDto) {
 
 function openQuickChange(row: CareTaskDto) {
   quickDialog.taskId = row.id;
-  quickDialog.form = { checkResult: 'CONFIRMED_MOISTURE', careResult: 'CHANGED', note: '', skinAbnormal: false };
+  quickDialog.form = { checkResult: CheckResult.CONFIRMED_MOISTURE, careResult: CareResult.CHANGED, note: '', skinAbnormal: false };
   quickDialog.visible = true;
 }
 
@@ -270,7 +265,7 @@ async function onQuickChange() {
   }
   quickDialog.loading = true;
   try {
-    const res = await http.post<{ taskStatus: string; eventStatus: string | null }>('/v1/records/quick-change', {
+    const res = await recordQuickChange({
       taskId: quickDialog.taskId,
       checkResult: quickDialog.form.checkResult,
       careResult: quickDialog.form.checkResult === 'CONFIRMED_MOISTURE' ? quickDialog.form.careResult : undefined,
@@ -300,7 +295,7 @@ async function onAssign() {
   }
   assignDialog.loading = true;
   try {
-    await http.post(`/v1/tasks/${assignDialog.taskId}/assign`, { ownerId: assignDialog.ownerId });
+    await assignTask(assignDialog.taskId, { ownerId: assignDialog.ownerId });
     assignDialog.visible = false;
     await load();
     ElMessage.success('分配成功');
@@ -325,7 +320,7 @@ async function onTransfer() {
   }
   transferDialog.loading = true;
   try {
-    await http.post(`/v1/tasks/${transferDialog.taskId}/transfer`, {
+    await transferTask(transferDialog.taskId, {
       newOwnerId: transferDialog.newOwnerId,
       reason: transferDialog.reason,
     });
@@ -355,7 +350,7 @@ async function onCancel(row: CareTaskDto) {
     return;
   }
   try {
-    await http.post(`/v1/tasks/${row.id}/cancel`, { reason });
+    await cancelTask(row.id, reason);
     await load();
     ElMessage.success('任务已取消');
   } catch (err) {

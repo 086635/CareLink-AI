@@ -1,22 +1,8 @@
 <template>
-  <div class="cv-stack">
-    <header class="cv-head">
-      <div>
-        <p>{{ date }}</p>
-        <h1>照护总览</h1>
-      </div>
-      <div class="cv-actions">
-        <label class="cv-inline-field"
-          >当前长者
-          <select v-model="selectedElder" aria-label="当前长者">
-            <option v-for="e in app.state.elders" :key="e.id" :value="e.id">
-              {{ e.name }} · {{ e.bed }}床
-            </option>
-          </select></label
-        ><RouterLink class="cv-button" :to="demoTo('insights', elder.id, undefined, { tab: 'report' })"
-          >查看健康报告 ↗</RouterLink
-        >
-      </div>
+  <div class="dashboard">
+    <header class="dashboard-title">
+      <h1>照护总览</h1>
+      <p>{{ date }}</p>
     </header>
     <div class="cv-panel cv-metrics">
       <RouterLink :to="demoTo('elders')"
@@ -32,52 +18,99 @@
         ><span>今日体质评估</span><strong>{{ evaluations }}<small>份</small></strong></RouterLink
       >
     </div>
-    <div class="cv-columns">
-      <RiskCard :elder="elder" />
-      <section class="cv-panel cv-constitution">
-        <h2>◎ 舌象与体质</h2>
-        <div>
-          <p class="cv-subtitle">{{ elder.name }} · 最近归档评估</p>
-          <strong>{{ tendency }}</strong>
-          <p v-if="assessment" class="cv-subtitle">
-            模拟评分 ·
-            {{
-              assessment.features
-                .slice(0, 3)
-                .filter((_, i) => i !== 1)
-                .map((f) => f.revised || f.value)
-                .join('　')
-            }}
-          </p>
+    <WardBoard :elder="elder" compact />
+    <div class="dashboard-lower">
+      <section class="dashboard-profile" aria-labelledby="dashboard-profile">
+        <div class="dashboard-profile-head">
+          <div>
+            <h2 id="dashboard-profile">长者资料</h2>
+            <p>
+              <strong>{{ elder.name }}</strong> · {{ elder.bed.trim() ? elder.bed + ' 床' : '暂无床位' }} ·
+              护理 {{ elder.level }} 级
+            </p>
+          </div>
+          <div class="dashboard-profile-actions">
+            <label>
+              <span class="dashboard-sr">切换长者</span>
+              <select v-model="selectedElder">
+                <option v-for="e in app.state.elders" :key="e.id" :value="e.id">
+                  {{ e.name }} · {{ e.bed.trim() ? e.bed + ' 床' : '暂无床位' }}
+                </option>
+              </select>
+            </label>
+            <RouterLink class="cv-button" :to="demoTo('insights', elder.id, undefined, { tab: 'report' })">
+              查看健康报告 <ArrowRight class="cv-icon" aria-hidden="true" />
+            </RouterLink>
+          </div>
         </div>
-        <RouterLink :to="demoTo('health', elder.id, undefined, { tab: 'constitution' })" class="cv-link"
-          >舌象档案与问询 →</RouterLink
+        <div class="dashboard-tabs" role="tablist" aria-label="长者资料栏目">
+          <button
+            v-for="(tab, index) in profileTabs"
+            :id="'profile-tab-' + tab.key"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            :aria-selected="profileTab === tab.key"
+            :aria-controls="'profile-panel-' + tab.key"
+            :tabindex="profileTab === tab.key ? 0 : -1"
+            @click="profileTab = tab.key"
+            @keydown="moveTab($event, index)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <div
+          v-for="tab in profileTabs"
+          v-show="tab.key === profileTab"
+          :id="'profile-panel-' + tab.key"
+          :key="tab.key"
+          :aria-labelledby="'profile-tab-' + tab.key"
+          role="tabpanel"
+          tabindex="0"
         >
-      </section>
-    </div>
-    <div class="cv-columns">
-      <section class="cv-panel">
-        <div class="cv-between">
-          <h2>个人健康时间轴</h2>
-          <RouterLink class="cv-link" :to="demoTo('health', elder.id)">查看全部 →</RouterLink>
+          <RiskCard v-if="tab.key === 'risk'" :elder="elder" />
+          <section v-else-if="tab.key === 'constitution'" class="dashboard-constitution">
+            <div>
+              <h3>最近归档评估</h3>
+              <strong>{{ tendency }}</strong>
+              <dl v-if="assessment?.features.length">
+                <div v-for="feature in assessment.features.slice(0, 3)" :key="feature.name">
+                  <dt>{{ feature.name }}</dt>
+                  <dd>{{ feature.revised || feature.value }}</dd>
+                </div>
+              </dl>
+            </div>
+            <RouterLink :to="demoTo('health', elder.id, undefined, { tab: 'constitution' })" class="cv-link">
+              舌象档案与问询 →
+            </RouterLink>
+          </section>
+          <section v-else class="dashboard-timeline">
+            <div class="cv-between">
+              <h3>最近健康记录</h3>
+              <RouterLink class="cv-link" :to="demoTo('health', elder.id)">查看完整档案 →</RouterLink>
+            </div>
+            <TimelineList :items="app.observations(elder.id).slice(0, 3)" compact />
+          </section>
         </div>
-        <TimelineList :items="app.observations(elder.id).slice(0, 3)" compact />
       </section>
-      <section class="cv-panel">
+      <section class="dashboard-tasks" aria-labelledby="dashboard-tasks">
         <div class="cv-between">
-          <h2>本班待办</h2>
-          <RouterLink class="cv-link" :to="demoTo('tasks')">工作台 →</RouterLink>
+          <h2 id="dashboard-tasks">本班待办</h2>
+          <RouterLink class="cv-link" :to="demoTo('tasks')">进入工作台 →</RouterLink>
         </div>
-        <p v-if="!open.length" class="cv-subtitle">本班事项已登记。</p>
-        <ul class="cv-list">
+        <p v-if="!open.length" class="cv-subtitle">本班暂无待办。</p>
+        <ul v-else class="cv-list">
           <li v-for="item in open.slice(0, 3)" :key="item.id">
             <div>
-              <b>{{ item.subject }}</b>
+              <RouterLink class="dashboard-task-link" :to="demoTo('tasks', item.elderId, item.id)">
+                {{ item.subject }}
+              </RouterLink>
               <p class="cv-subtitle">
-                {{ app.elderById(item.elderId)?.name }} · {{ time(item.start) }} · {{ item.status }}
+                {{ app.elderById(item.elderId)?.name }} ·
+                <time :datetime="item.start">{{ time(item.start) }}</time>
               </p>
             </div>
-            <RouterLink class="cv-link" :to="demoTo('tasks', item.elderId, item.id)">查看</RouterLink>
+            <span class="dashboard-task-status">{{ item.status }}</span>
           </li>
         </ul>
       </section>
@@ -93,12 +126,19 @@
         >待健康复评 →</RouterLink
       >
       <RouterLink class="cv-link" :to="demoTo('devices')">设备异常 →</RouterLink>
+      <RouterLink class="cv-link" :to="demoTo('ward', elder.id, undefined, { tab: 'budget' })"
+        >巡检预算推演 →</RouterLink
+      >
+      <RouterLink class="cv-link" :to="demoTo('ward', elder.id, undefined, { tab: 'memory' })"
+        >查看交接依据 →</RouterLink
+      >
       <RouterLink class="cv-link" to="/workbench">现有业务工作台 ↗</RouterLink>
     </section>
   </div>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue';
+import { ArrowRight } from '@element-plus/icons-vue';
+import { computed, nextTick, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { day, time, ZONE, SCALE } from './fixtures';
 import { demoTo } from './nav';
@@ -106,6 +146,7 @@ import { useV2 } from './service';
 import type { Elder } from './types';
 import RiskCard from './RiskCard.vue';
 import TimelineList from './TimelineList.vue';
+import WardBoard from './WardBoard.vue';
 const props = defineProps<{ elder: Elder }>();
 const app = useV2();
 const router = useRouter();
@@ -113,6 +154,30 @@ const selectedElder = computed({
   get: () => props.elder.id,
   set: (id: string) => void router.replace(demoTo('dashboard', id)),
 });
+const profileTabs = [
+  { key: 'risk', label: '失禁风险' },
+  { key: 'constitution', label: '舌象与体质' },
+  { key: 'timeline', label: '健康时间轴' },
+] as const;
+const profileTab = ref<(typeof profileTabs)[number]['key']>('risk');
+
+async function moveTab(event: KeyboardEvent, index: number) {
+  const count = profileTabs.length;
+  const positions: Record<string, number> = {
+    ArrowLeft: (index + count - 1) % count,
+    ArrowRight: (index + 1) % count,
+    Home: 0,
+    End: count - 1,
+  };
+  const next = positions[event.key];
+  const tab = profileTabs[next];
+  if (!tab) return;
+  event.preventDefault();
+  profileTab.value = tab.key;
+  await nextTick();
+  document.getElementById('profile-tab-' + tab.key)?.focus();
+}
+
 const assessment = computed(() => app.effectiveAssessment(props.elder.id));
 const tendency = computed(() => {
   const scores = assessment.value?.scores;
@@ -142,56 +207,212 @@ const focusCount = computed(
 );
 </script>
 <style scoped>
-.cv-head {
-  margin-bottom: 2px;
-}
-.cv-head select {
-  padding: 7px;
-  border: 1px solid var(--cv-line);
-  border-radius: 8px;
-  background: #fff;
-  color: inherit;
-}
-.cv-constitution {
+.dashboard {
   display: grid;
-  align-content: space-between;
-  gap: 20px;
-  min-height: 308px;
-  background: #f6eee3;
-  border-color: #e7d9cb;
-  color: #52473a;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  gap: var(--cv-space-6);
+  min-width: 0;
 }
-.cv-constitution::before {
-  content: '';
+.dashboard-title h1 {
+  font-size: var(--cv-font-title);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.dashboard-title p {
+  margin-top: 5px;
+  color: var(--cv-muted);
+  font-size: var(--cv-font-body);
+}
+.dashboard .cv-metrics {
+  border-radius: var(--cv-radius-surface);
+  padding-block: 10px;
+}
+.dashboard .cv-metrics a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 5px;
+  color: var(--cv-muted);
+}
+.dashboard .cv-metrics a:hover {
+  background: var(--cv-hover);
+  color: #254c3d;
+}
+.dashboard .cv-metrics strong {
+  white-space: nowrap;
+  font-size: 28px;
+}
+.dashboard-lower {
+  display: grid;
+  grid-template-columns: var(--dashboard-columns);
+  align-items: start;
+  gap: var(--cv-space-6);
+}
+.dashboard-profile,
+.dashboard-tasks {
+  min-width: 0;
+  padding-top: 15px;
+  border-top: 1px solid var(--cv-line);
+}
+.dashboard-profile h2,
+.dashboard-tasks h2 {
+  font-size: var(--cv-font-section);
+}
+.dashboard-profile-head,
+.dashboard-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.dashboard-profile-head p {
+  margin-top: 2px;
+  color: var(--cv-muted);
+  font-size: var(--cv-font-detail);
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-profile-head strong {
+  color: var(--cv-ink);
+}
+.dashboard-profile-actions select,
+.dashboard-profile-actions .cv-button {
+  min-height: var(--cv-hit);
+  border: 1px solid var(--cv-line);
+  border-radius: var(--cv-radius-control);
+  font-size: var(--cv-font-detail);
+}
+.dashboard-profile-actions select {
+  padding: 4px 10px;
+  background: var(--cv-panel);
+  color: var(--cv-ink);
+}
+.dashboard-sr {
   position: absolute;
-  z-index: -1;
-  right: -15%;
-  top: 16%;
-  width: 73%;
-  height: 75%;
-  border-radius: 42% 52% 60% 33%;
-  transform: rotate(-28deg);
-  background: repeating-radial-gradient(ellipse at 65% 50%, #b58a674c 0 1px, transparent 1px 6px);
-  mask-image: linear-gradient(160deg, #0000 5%, #000 58%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.cv-constitution strong {
-  font-size: clamp(27px, 3.25vw, 45px);
-  letter-spacing: -0.044em;
-  line-height: 1.3;
+.dashboard-tabs {
+  display: flex;
+  gap: var(--cv-space-4);
+  margin: 8px 0 12px;
+  border-bottom: 1px solid var(--cv-line);
 }
-.cv-constitution .cv-subtitle {
-  color: #675a4a;
+.dashboard-tabs button {
+  min-height: var(--cv-hit);
+  margin-bottom: -1px;
+  padding: 5px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cv-muted);
+  font-size: var(--cv-font-body);
+  cursor: pointer;
 }
-.cv-constitution .cv-link {
+.dashboard-tabs button[aria-selected='true'] {
+  color: #254c3d;
+  border-bottom-color: var(--cv-focus);
+  font-weight: 700;
+}
+.dashboard-tabs button:hover {
+  color: #254c3d;
+}
+.dashboard-profile :deep(.cv-risk),
+.dashboard-constitution,
+.dashboard-timeline {
+  border: 1px solid var(--cv-line);
+  border-radius: var(--cv-radius-surface);
+  background: var(--cv-panel);
+}
+.dashboard-constitution,
+.dashboard-timeline {
+  padding: 18px;
+}
+.dashboard-constitution {
+  display: grid;
+  gap: 14px;
+}
+.dashboard-constitution h3,
+.dashboard-timeline h3 {
+  font-size: 15px;
+}
+.dashboard-constitution strong {
+  display: block;
+  padding-top: 4px;
+  color: #395e4d;
+  font-size: clamp(25px, 3vw, 34px);
+}
+.dashboard-constitution dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 8px 0 0;
+}
+.dashboard-constitution dt {
+  color: var(--cv-muted);
+  font-size: var(--cv-font-caption);
+}
+.dashboard-constitution dd {
+  margin: 0;
+}
+.dashboard-constitution .cv-link {
   justify-self: start;
-  color: #665139;
+}
+.dashboard-tasks .cv-list {
+  margin-top: 5px;
+}
+.dashboard-tasks .cv-list > li {
+  min-height: 66px;
+}
+.dashboard-task-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  font-size: var(--cv-font-body);
+  font-weight: 700;
+}
+.dashboard-task-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dashboard-task-status,
+.dashboard-tasks time {
+  white-space: nowrap;
+  font-size: var(--cv-font-caption);
+  color: var(--cv-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dashboard .cv-shortcuts {
+  border-radius: var(--cv-radius-surface);
+  padding: 12px 16px;
+  font-size: var(--cv-font-detail);
+}
+@media (max-width: 1000px) {
+  .dashboard-lower {
+    grid-template-columns: minmax(0, 1fr) minmax(208px, 31%);
+    gap: var(--cv-space-4);
+  }
 }
 @media (max-width: 760px) {
-  .cv-constitution {
-    min-height: 187px;
+  .dashboard {
+    gap: var(--cv-space-4);
+  }
+  .dashboard-title h1 {
+    font-size: 30px;
+  }
+  .dashboard .cv-metrics {
+    padding-block: 7px;
+  }
+  .dashboard .cv-metrics a {
+    flex-direction: column;
+    gap: 2px;
+    padding: 1px 8px;
+    font-size: var(--cv-font-caption);
+  }
+  .dashboard-lower {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

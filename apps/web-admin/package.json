@@ -10,6 +10,7 @@
   "dependencies": {
     "@carelink/api-client": "workspace:*",
     "@carelink/shared-types": "workspace:*",
+    "@element-plus/icons-vue": "2.3.2",
     "axios": "^1.7.7",
     "echarts": "^5.5.1",
     "element-plus": "^2.8.2",

@@ -14,78 +14,129 @@
         ><RouterLink class="cv-button cv-primary" :to="demoTo('capture', elder.id)">发起评估</RouterLink>
       </div>
     </header>
-    <section v-if="!detail" class="cv-panel">
-      <div class="cv-filters">
-        <input v-model="search" aria-label="搜索姓名、床位或编号" placeholder="搜索姓名、床位或编号" /><select
-          v-model="area"
-          aria-label="区域"
-        >
-          <option>全部区域</option>
-          <option>A 区</option>
-          <option>B 区</option>
-        </select>
-        <select v-model="filter" aria-label="档案筛选">
-          <option v-for="x in filterOptions" :key="x">
-            {{ x }}
-          </option>
-        </select>
-        <select v-model="level" aria-label="护理等级">
-          <option :value="0">所有护理等级</option>
-          <option v-for="n in 3" :key="n" :value="n">护理 L{{ n }}</option>
-        </select>
-        <select v-model="sort" aria-label="排序">
-          <option>床位排序</option>
-          <option>尿湿频次降序</option>
-          <option>待办数量降序</option>
-        </select>
+    <section v-if="!detail" class="elder-directory" aria-label="在护长者名册">
+      <div class="elder-directory-head">
+        <div class="elder-search">
+          <span class="elder-search-icon" aria-hidden="true"></span>
+          <input
+            ref="searchField"
+            v-model="search"
+            type="search"
+            aria-label="搜索姓名、床位或编号"
+            placeholder="搜索姓名、床位或编号"
+            @keydown.esc.prevent="clearSearch"
+          />
+          <button v-if="search" type="button" aria-label="清除搜索" @click="clearSearch">×</button>
+        </div>
+        <details class="elder-filters">
+          <summary>
+            筛选与排序 <span v-if="activeFilters" class="elder-filter-count">{{ activeFilters }}</span>
+          </summary>
+          <div class="elder-filter-fields">
+            <label
+              >档案状态
+              <select v-model="filter" aria-label="档案筛选">
+                <option v-for="option in filterOptions" :key="option">{{ option }}</option>
+              </select>
+            </label>
+            <label
+              >护理等级
+              <select v-model="level" aria-label="护理等级">
+                <option :value="0">所有等级</option>
+                <option v-for="n in 3" :key="n" :value="n">护理 L{{ n }}</option>
+              </select>
+            </label>
+            <label
+              >排序
+              <select v-model="sort" aria-label="排序">
+                <option v-for="option in sortOptions" :key="option">{{ option }}</option>
+              </select>
+            </label>
+          </div>
+        </details>
       </div>
-      <div class="cv-table">
-        <table>
-          <thead>
-            <tr>
-              <th>长者</th>
-              <th>区域床位</th>
-              <th>护理等级</th>
-              <th>设备 / 覆盖率</th>
-              <th>有效评估</th>
-              <th>近 7 日确认尿湿</th>
-              <th>预测 / 待办</th>
-              <th>快速操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in people" :key="row.id">
-              <td>
-                <RouterLink class="cv-link" :to="demoTo('health', row.id, undefined, query)">{{
-                  row.name
-                }}</RouterLink><br /><small>{{ row.id }} · {{ row.age }} 岁</small>
-              </td>
-              <td>{{ row.area }} {{ row.bed }}</td>
-              <td>L{{ row.level }}</td>
-              <td>{{ row.device }} · {{ row.coverage }}%</td>
-              <td>
-                {{
-                  row.status === '待建档'
-                    ? '待建档'
-                    : app.effectiveAssessment(row.id)
-                      ? day(app.effectiveAssessment(row.id)!.at)
-                      : '暂无评估'
-                }}
-              </td>
-              <td>{{ app.confirmed(row.id, 7).length }} 次</td>
-              <td>{{ app.latest(row.id)?.status }} · {{ app.openTasks(row.id).length }} 项</td>
-              <td>
-                <RouterLink class="cv-link" :to="demoTo('capture', row.id)">采集</RouterLink>　<RouterLink
-                  class="cv-link"
-                  :to="demoTo('prediction', row.id)"
-                  >预测</RouterLink
-                >
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="elder-directory-tools">
+        <div class="elder-areas" role="group" aria-label="选择区域">
+          <button
+            v-for="zone in areas"
+            :key="zone"
+            type="button"
+            :aria-pressed="area === zone"
+            @click="area = zone"
+          >
+            {{ zone }}
+          </button>
+        </div>
+        <div class="elder-results">
+          <span role="status">{{ people.length }} 位长者</span>
+          <button v-if="Object.keys(query).length" type="button" class="cv-link" @click="clearFilters">
+            清除筛选
+          </button>
+        </div>
       </div>
-      <p v-if="!people.length" class="cv-subtitle">没有匹配的长者。</p>
+      <table v-if="people.length" role="table" class="elder-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col">长者与床位</th>
+            <th scope="col">护理等级</th>
+            <th scope="col">设备 / 覆盖率</th>
+            <th scope="col">有效评估</th>
+            <th scope="col">近 7 日确认尿湿</th>
+            <th scope="col">预测 / 待办</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr v-for="row in people" :key="row.id" role="row">
+            <td role="cell" class="elder-person">
+              <div>
+                <span class="elder-avatar" aria-hidden="true">{{ row.name.slice(0, 1) }}</span>
+                <div>
+                  <RouterLink class="elder-name" :to="demoTo('health', row.id, undefined, query)">{{
+                    row.name
+                  }}</RouterLink>
+                  <small>{{ row.area }} {{ row.bed }} 床 · {{ row.age }} 岁 · {{ row.id }}</small>
+                </div>
+              </div>
+            </td>
+            <td role="cell">
+              <span class="elder-mobile-label" aria-hidden="true">护理等级</span
+              ><span class="elder-level">L{{ row.level }}</span>
+            </td>
+            <td role="cell">
+              <span class="elder-mobile-label" aria-hidden="true">设备 / 覆盖率</span
+              ><span class="elder-device" :class="{ 'elder-device-off': row.device === '离线' }"
+                ><i aria-hidden="true"></i>{{ row.device }}</span
+              ><small>{{ row.coverage }}%</small>
+            </td>
+            <td role="cell">
+              <span class="elder-mobile-label" aria-hidden="true">有效评估</span>{{ assessmentLabel(row) }}
+            </td>
+            <td role="cell">
+              <span class="elder-mobile-label" aria-hidden="true">近 7 日确认尿湿</span
+              >{{ app.confirmed(row.id, 7).length }} 次
+            </td>
+            <td role="cell">
+              <span class="elder-mobile-label" aria-hidden="true">预测 / 待办</span
+              >{{ app.latest(row.id)?.status ?? '暂无预测'
+              }}<small>{{ app.openTasks(row.id).length }} 项待办</small>
+            </td>
+            <td role="cell" class="elder-row-actions">
+              <RouterLink :to="demoTo('capture', row.id)" :aria-label="'为' + row.name + '采集'"
+                >采集</RouterLink
+              >
+              <RouterLink :to="demoTo('prediction', row.id)" :aria-label="'查看' + row.name + '的预测'"
+                >预测</RouterLink
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="elder-empty">
+        <strong>没有找到匹配的长者</strong>
+        <p>试试缩短关键词，或清除筛选后重新查找。</p>
+        <button type="button" class="cv-button" @click="clearFilters">查看全部长者</button>
+      </div>
     </section>
     <template v-else>
       <div class="cv-tabs" aria-label="个人健康中心">
@@ -389,11 +440,35 @@ const active = computed(() =>
 );
 const filterOptions = ['全部状态', '今日评估', '待审核', '待复评', '待建档', '数据不足', '已过期'];
 const sortOptions = ['床位排序', '尿湿频次降序', '待办数量降序'];
+const areas = ['全部区域', 'A 区', 'B 区'];
 const search = ref(''),
   area = ref('全部区域'),
   filter = ref('全部状态'),
   level = ref(0),
   sort = ref('床位排序');
+const activeFilters = computed(
+  () =>
+    Number(filter.value !== filterOptions[0]) +
+    Number(level.value !== 0) +
+    Number(sort.value !== sortOptions[0]),
+);
+const searchField = ref<HTMLInputElement>();
+function clearSearch() {
+  search.value = '';
+  searchField.value?.focus();
+}
+function clearFilters() {
+  search.value = '';
+  area.value = areas[0];
+  filter.value = filterOptions[0];
+  level.value = 0;
+  sort.value = sortOptions[0];
+}
+function assessmentLabel(row: Elder) {
+  if (row.status === '待建档') return '待建档';
+  const assessment = app.effectiveAssessment(row.id);
+  return assessment ? day(assessment.at) : '暂无评估';
+}
 const query = computed(() => {
   const filters: Record<string, string> = {};
   if (search.value) filters.q = search.value;
@@ -619,6 +694,357 @@ function saveProfile() {
 }
 </script>
 <style scoped>
+.elder-directory {
+  background: #fffef8;
+  border: 1px solid #d3ded2;
+  border-radius: 12px;
+  overflow: clip;
+}
+.elder-directory-head {
+  padding: 18px 22px;
+  background: #24463a;
+  color: #f2f7ee;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.elder-search {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 3px 12px;
+  background: #f6f8ef;
+  color: #294d3e;
+  border-radius: 7px;
+}
+.elder-search:focus-within {
+  outline: 2px solid #b4d6ba;
+  outline-offset: 3px;
+}
+.elder-search-icon {
+  position: relative;
+  flex: 0 0 13px;
+  height: 13px;
+  border: 2px solid #557264;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.elder-search-icon::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 2px;
+  background: #557264;
+  transform: rotate(45deg);
+  right: -5px;
+  bottom: -3px;
+}
+.elder-search input {
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  padding: 7px 2px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.elder-search input:focus {
+  outline: none;
+}
+.elder-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.elder-search button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 22px;
+  width: 34px;
+  min-height: 32px;
+}
+.elder-filters {
+  align-self: start;
+  min-width: 152px;
+}
+.elder-filters summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 7px 12px;
+  border-radius: 7px;
+  border: 1px solid #7a9684;
+}
+.elder-filters summary::-webkit-details-marker {
+  display: none;
+}
+.elder-filters summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.elder-filters[open] summary::after {
+  transform: translateY(3px) rotate(225deg);
+}
+.elder-filters[open] {
+  display: contents;
+}
+.elder-filter-count {
+  background: #dceada;
+  border-radius: 4px;
+  padding: 0 5px;
+  color: #173c2e;
+  font-size: 12px;
+}
+.elder-filter-fields {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  padding: 1px 0 3px;
+}
+.elder-filter-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.elder-filter-fields select {
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid #ccdacd;
+  border-radius: 6px;
+  background-color: #f6f8ef;
+  color: #254637;
+}
+.elder-directory-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 13px 22px;
+  border-bottom: 1px solid #d9e3d7;
+}
+.elder-areas,
+.elder-results {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.elder-areas button {
+  border: 0;
+  border-radius: 5px;
+  min-height: 37px;
+  padding: 6px 11px;
+  color: #3d5c4f;
+  background: transparent;
+  cursor: pointer;
+}
+.elder-areas button[aria-pressed='true'] {
+  background: #e1ebde;
+  color: #254c3a;
+  font-weight: 720;
+}
+.elder-areas button:hover {
+  background: #edf2e9;
+}
+.elder-results {
+  color: #547062;
+  font-size: 13px;
+  gap: 12px;
+}
+.elder-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.elder-table th {
+  padding: 10px;
+  color: #4b6958;
+  background: #f1f5ec;
+  font-size: 12px;
+  font-weight: 680;
+}
+.elder-table td {
+  padding: 14px 10px;
+  border-top: 1px solid #e0e8dd;
+  font-size: 14px;
+}
+.elder-table :is(th, td):first-child {
+  padding-left: 22px;
+}
+.elder-table :is(th, td):last-child {
+  padding-right: 22px;
+}
+.elder-table tr:focus-within,
+.elder-table tbody tr:hover {
+  background: #f5f8ef;
+}
+.elder-person > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.elder-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  color: #2d5d48;
+  background: #e7efe2;
+  border: 1px solid #d7e4d3;
+  border-radius: 50%;
+  font-weight: 720;
+}
+.elder-table .elder-name {
+  font-size: 16px;
+  font-weight: 750;
+  color: #214c38;
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+}
+.elder-table .elder-name:hover {
+  text-decoration-color: currentColor;
+}
+.elder-table small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #526b60;
+}
+.elder-level {
+  font-size: 13px;
+  font-weight: 700;
+}
+.elder-device {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-weight: 650;
+}
+.elder-device i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #508369;
+}
+.elder-device-off {
+  color: #8a5840;
+}
+.elder-device-off i {
+  background: #a4725a;
+}
+.elder-row-actions {
+  white-space: nowrap;
+}
+.elder-row-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 7px;
+  color: #2c5a47;
+  border-radius: 4px;
+}
+.elder-row-actions a + a {
+  margin-left: 2px;
+}
+.elder-row-actions a:hover {
+  background: #e7efe5;
+}
+.elder-mobile-label {
+  display: none;
+}
+.elder-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 28px 22px;
+  color: #436454;
+}
+@media (max-width: 1080px) {
+  .elder-table {
+    display: block;
+  }
+  .elder-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .elder-table tbody {
+    display: grid;
+  }
+  .elder-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 13px 18px;
+    border-bottom: 1px solid #e0e8dd;
+  }
+  .elder-table tr:last-child {
+    border-bottom: 0;
+  }
+  .elder-table td {
+    border: 0;
+  }
+  .elder-table td:nth-child(n) {
+    padding: 0;
+  }
+  .elder-person {
+    grid-column: 1/-1;
+  }
+  .elder-mobile-label {
+    display: block;
+    font-size: 11px;
+    color: #587466;
+  }
+  .elder-row-actions {
+    display: flex;
+    gap: 5px;
+    align-self: end;
+    flex-wrap: wrap;
+  }
+  .elder-row-actions a {
+    min-height: 42px;
+    padding-inline: 10px;
+    background: #eef4eb;
+  }
+}
+@media (max-width: 530px) {
+  .elder-directory-head {
+    grid-template-columns: 1fr;
+    padding: 13px;
+  }
+  .elder-directory-tools {
+    padding: 9px 13px;
+  }
+  .elder-filter-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .elder-table tr {
+    padding-inline: 13px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .elder-table .elder-row-actions {
+    grid-column: 1/-1;
+  }
+}
 .cv-profile-dialog {
   width: min(95%, 680px);
   max-height: 87dvh;

@@ -210,7 +210,7 @@
         <div class="cv-between">
           <h2>最新预测</h2>
           <div class="cv-actions">
-            <button class="cv-button cv-primary" :disabled="running" @click="refresh(false)">
+            <button class="cv-button cv-primary" :aria-busy="running" :disabled="running" @click="refresh(false)">
               {{ running ? '正在模拟生成…' : '刷新模拟预测' }}</button><button
               class="cv-link"
               :disabled="running"
@@ -224,7 +224,9 @@
           生成 {{ dateTime(latest.at) }} · 有效至 {{ dateTime(latest.validUntil) }} · {{ latest.version }} ·
           覆盖率 {{ elder.coverage }}% · 最近 {{ lastEvent(elder.id) }}
         </p>
-        <p v-if="statusMessage" class="cv-proof" role="status">{{ statusMessage }}</p>
+        <p v-if="running || statusMessage" class="cv-proof" role="status">
+          {{ running ? '正在生成新的演示快照。' : statusMessage }}
+        </p>
         <p v-if="!latest || latest.status !== '有效'" class="cv-alert">
           {{ latest?.status || '暂无预测' }}。{{ failureReason }}
           <RouterLink class="cv-link" :to="demoTo('tasks')">查看照护任务 →</RouterLink>

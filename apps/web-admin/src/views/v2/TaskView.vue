@@ -116,7 +116,9 @@
               ><span>护理结果</span
               ><select v-model="result" required>
                 <option value="">请选择结果</option>
-                <option v-for="x in results" :key="x">{{ x }}</option>
+                <option v-for="x in active.kind === '跌倒核查' ? fallResults : results" :key="x">
+                  {{ x }}
+                </option>
               </select></label
             >
             <label class="cv-field"
@@ -179,6 +181,21 @@
     <section v-else-if="tab === 'handover'" class="cv-panel cv-stack">
       <h2>本班交接</h2>
       <p>我的待跟进任务 {{ pending }} 项。</p>
+      <section v-if="app.state.wardHandover" class="cv-proof">
+        <h3>已确认交接快照</h3>
+        <p>{{ dateTime(app.state.wardHandover.at) }}</p>
+        <ul class="cv-list">
+          <li v-for="(item, i) in app.state.wardHandover.items" :key="i">
+            <div>
+              {{ item.label }}
+              <p class="cv-subtitle">{{ item.source }}</p>
+            </div>
+            <RouterLink v-if="item.taskId" class="cv-link" :to="demoTo('mobile', item.elderId, item.taskId)"
+              >查看任务</RouterLink
+            >
+          </li>
+        </ul>
+      </section>
       <form class="cv-form" @submit.prevent="saveHandover">
         <label class="cv-field"
           ><span>写给接班护理员（演示）</span
@@ -214,29 +231,29 @@
         :key="t.key"
         :to="demoTo('mobile', undefined, undefined, { tab: t.key })"
         :aria-current="tab === t.key ? 'page' : undefined"
-        ><i aria-hidden="true">{{ t.icon }}</i
-        >{{ t.label }}</RouterLink
+        ><component :is="t.icon" class="cv-icon" aria-hidden="true" />{{ t.label }}</RouterLink
       >
     </nav>
   </div>
 </template>
 <script setup lang="ts">
+import { List, Switch, User, UserFilled } from '@element-plus/icons-vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import { dateTime } from './fixtures';
 import { demoTo } from './nav';
-import { caregivers, results, taskKinds, useV2 } from './service';
+import { caregivers, fallResults, results, taskKinds, useV2 } from './service';
 import type { Task } from './types';
 const props = defineProps<{ mobile: boolean }>();
 const app = useV2(),
   route = useRoute();
 const { caregiver: nurse } = storeToRefs(app);
 const tabs = [
-  { key: 'todo', label: '今日待办', icon: '☷' },
-  { key: 'elders', label: '在护老人', icon: '♙' },
-  { key: 'handover', label: '交接班', icon: '⇄' },
-  { key: 'profile', label: '我的', icon: '◎' },
+  { key: 'todo', label: '今日待办', icon: List },
+  { key: 'elders', label: '在护老人', icon: User },
+  { key: 'handover', label: '交接班', icon: Switch },
+  { key: 'profile', label: '我的', icon: UserFilled },
 ];
 const tab = computed(() => (tabs.some((t) => t.key === route.query.tab) ? String(route.query.tab) : 'todo'));
 const pcTabs = ['任务列表', '事件中心', '交接班'];
@@ -289,9 +306,9 @@ watch(
   { immediate: true },
 );
 watch(
-  () => route.query.status,
-  (queryStatus) => {
-    status.value = queryStatus === '待处理' ? queryStatus : '全部状态';
+  [() => route.query.status, () => props.mobile],
+  ([queryStatus, mobile]) => {
+    status.value = queryStatus === '待处理' || mobile ? '待处理' : '全部状态';
   },
   { immediate: true },
 );
@@ -339,14 +356,18 @@ function saveHandover() {
   grid-template-columns: 1fr;
 }
 .cv-bottom-tabs {
-  position: sticky;
-  bottom: 0;
+  position: fixed;
+  left: 50%;
+  bottom: max(9px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 22px), 606px);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--cv-line);
-  border-radius: 14px;
-  background: #fffffbea;
-  backdrop-filter: blur(9px);
+  padding: 5px;
+  gap: 3px;
+  border: 1px solid #587363;
+  border-radius: var(--cv-radius-surface);
+  background: #233f34;
   z-index: 3;
 }
 .cv-bottom-tabs a {
@@ -355,17 +376,24 @@ function saveHandover() {
   gap: 1px;
   padding: 7px 3px;
   min-height: 52px;
-  font-size: 12px;
+  font-size: var(--cv-font-caption);
+  border-radius: var(--cv-radius-control);
+  color: #dfebe0;
+}
+.cv-bottom-tabs a:hover {
+  background: #365345;
 }
 .cv-bottom-tabs a[aria-current] {
-  color: #235740;
+  color: #214b36;
   font-weight: 750;
-  background: #e8f1e5;
-  border-radius: 13px;
+  background: #e2eedc;
 }
-.cv-bottom-tabs i {
-  font-size: 18px;
-  font-style: normal;
-  line-height: 1;
+.cv-bottom-tabs a:focus-visible {
+  outline-color: #d1eecb;
+  outline-offset: 1px;
+}
+.cv-bottom-tabs .cv-icon {
+  width: 18px;
+  height: 18px;
 }
 </style>

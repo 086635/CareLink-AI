@@ -1,0 +1,36 @@
+:root {
+  --cv-font: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --cv-font-caption: 12px;
+  --cv-font-detail: 13px;
+  --cv-font-body: 14px;
+  --cv-font-section: 18px;
+  --cv-font-title: 36px;
+  --cv-space-1: 4px;
+  --cv-space-2: 8px;
+  --cv-space-3: 12px;
+  --cv-space-4: 16px;
+  --cv-space-6: 24px;
+  --cv-space-8: 32px;
+  --cv-radius-control: 6px;
+  --cv-radius-surface: 8px;
+  --cv-hit: 44px;
+  --cv-focus: #366151;
+  --cv-hover: #eef2e9;
+  --cv-selected: #e2ebe0;
+  --cv-on-dark: #f6f5ed;
+  --cv-on-dark-muted: #c6d6ca;
+  --cv-current-event: #20352d;
+  --cv-map-paper: #ecede6;
+  --cv-map-wall: #77847a;
+  --cv-map-room: #f6f5ed;
+  --cv-map-corridor: #dfe4d9;
+  --cv-map-highlight: #e2eadc;
+  --cv-status-alarm-text: #98402e;
+  --cv-status-alarm-fill: #f7e8e1;
+  --cv-status-alarm-edge: #c08774;
+  --cv-overview-paper: #f7f6f2;
+  --cv-overview-panel: #fffefa;
+  --cv-overview-ink: #232b26;
+  --cv-overview-muted: #566258;
+  --cv-overview-line: #d8ded5;
+}

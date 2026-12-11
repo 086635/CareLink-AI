@@ -3,7 +3,7 @@
   <ul v-else class="cv-list cv-timeline">
     <li v-for="item in items" :key="item.id">
       <div class="cv-timeline-title">
-        <span aria-hidden="true">{{ glyph(item.kind) }}</span>
+        <span aria-hidden="true"><component :is="icons[item.kind] || Clock" class="cv-icon" /></span>
         <div>
           <b>{{ item.kind === '饮水' ? '饮水记录' : item.kind }}</b>
           <p class="cv-subtitle">
@@ -30,12 +30,17 @@
   </ul>
 </template>
 <script setup lang="ts">
+import { CircleCheck, Clock, DocumentChecked, Mug } from '@element-plus/icons-vue';
 import { dateTime, time } from './fixtures';
 import { demoTo } from './nav';
+import type { Component } from 'vue';
 import type { Observation } from './types';
 defineProps<{ items: Observation[]; detail?: boolean; compact?: boolean }>();
-const glyph = (kind: string) =>
-  kind === '饮水' ? '◈' : kind === '体质评估' ? '◎' : kind === '排泄照护' ? '✓' : '◌';
+const icons: Partial<Record<Observation['kind'], Component>> = {
+  饮水: Mug,
+  体质评估: DocumentChecked,
+  排泄照护: CircleCheck,
+};
 </script>
 <style scoped>
 .cv-timeline-title {
@@ -48,14 +53,13 @@ const glyph = (kind: string) =>
   place-items: center;
   flex: 0 0 31px;
   height: 31px;
-  border-radius: 9px;
+  border-radius: var(--cv-radius-control);
   background: #e9f0e7;
   color: #467459;
 }
 .cv-timeline time {
-  font:
-    12px ui-monospace,
-    monospace;
+  font-size: var(--cv-font-caption);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 </style>

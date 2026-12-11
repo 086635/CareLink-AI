@@ -6,7 +6,23 @@ export type EventKind = '人工确认尿湿' | '疑似尿湿' | '原始信号' |
 export type AssessmentStatus = '待审核' | '需补采' | '已审核' | '已归档';
 export type AssessmentKind = '完整评估' | '舌象观察' | '日常记录';
 export type PhotoQuality = '合格' | '需重采' | '未评估';
-export type TaskKind = '预测性检查' | '健康复评' | '常规检查' | '实际尿湿' | '设备异常';
+export type TaskKind =
+  '预测性检查' | '健康复评' | '常规检查' | '实际尿湿' | '设备异常' | '跌倒核查' | '预算巡检';
+export interface WardIncident {
+  id: string;
+  elderId: string;
+  at: string;
+  source: string;
+  details: string;
+  status: '告警' | '已确认' | '已处置';
+  taskId?: string;
+  confirmedAt?: string;
+  closedAt?: string;
+}
+export interface WardHandover {
+  at: string;
+  items: { label: string; source: string; elderId: string; taskId?: string }[];
+}
 export type TaskStatus = '待认领' | '处理中' | '已完成' | '未执行';
 export type RiskPoint = { at: string; value: number };
 export interface Elder {
@@ -138,6 +154,8 @@ export interface Dismissal {
   at: string;
 }
 export interface DemoState {
+  wardIncidents?: WardIncident[];
+  wardHandover?: WardHandover;
   clock: string;
   elders: Elder[];
   observations: Observation[];

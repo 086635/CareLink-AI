@@ -22,6 +22,8 @@ import type {
   RiskWindow,
   Task,
   TaskKind,
+  WardIncident,
+  WardHandover,
 } from './types';
 
 const STORAGE = 'carelink-v2-sim-2';
@@ -49,7 +51,15 @@ export const eventKinds: EventKind[] = [
   '更换纸尿裤',
   '设备离线',
 ];
-export const taskKinds: TaskKind[] = ['预测性检查', '健康复评', '常规检查', '实际尿湿', '设备异常'];
+export const taskKinds: TaskKind[] = [
+  '预测性检查',
+  '健康复评',
+  '常规检查',
+  '实际尿湿',
+  '设备异常',
+  '跌倒核查',
+  '预算巡检',
+];
 export const results = [
   '已检查，未发现需更换情况',
   '已协助如厕',
@@ -58,6 +68,7 @@ export const results = [
   '未执行',
   '需继续跟进',
 ];
+export const fallResults = ['已到场并登记处置', '现场核实为日常动作'];
 
 function readSaved(raw: string | null): DemoState | undefined {
   try {
@@ -383,7 +394,9 @@ export const useV2 = defineStore('carelink-v2', () => {
   }
   function complete(key: string, result: string, note: string, intervention: boolean, mobile = false) {
     const row = state.value.tasks.find((t) => t.id === key);
-    if (!row || row.status !== '处理中' || !canWork(row, mobile) || !results.includes(result)) return false;
+    if (!row || row.status !== '处理中' || !canWork(row, mobile)) return false;
+    const allowedResults = row.kind === '跌倒核查' ? fallResults : results;
+    if (!allowedResults.includes(result)) return false;
     if (result === '未执行' && !note.trim()) return false;
     const at = nextTime();
     const tasks = state.value.tasks.map((t) =>
@@ -402,8 +415,8 @@ export const useV2 = defineStore('carelink-v2', () => {
       id: id('obs'),
       elderId: row.elderId,
       at,
-      kind: '排泄照护',
-      source: '模拟护理反馈',
+      kind: row.kind === '跌倒核查' ? '症状' : '排泄照护',
+      source: row.kind === '跌倒核查' ? '模拟跌倒核查' : '模拟护理反馈',
       value: null,
       unit: '',
       note: result + (note ? ' · ' + note : ''),
@@ -443,6 +456,12 @@ export const useV2 = defineStore('carelink-v2', () => {
     threshold.value = 60;
     save(next);
   }
+  function saveWardIncidents(wardIncidents: WardIncident[]) {
+    save({ ...state.value, wardIncidents });
+  }
+  function saveWardHandover(wardHandover: WardHandover) {
+    save({ ...state.value, wardHandover });
+  }
   return {
     state,
     role,
@@ -481,5 +500,7 @@ export const useV2 = defineStore('carelink-v2', () => {
     complete,
     handover,
     reset,
+    saveWardIncidents,
+    saveWardHandover,
   };
 });

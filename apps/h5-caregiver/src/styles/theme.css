@@ -1,0 +1,98 @@
+:root {
+  color-scheme: light;
+  --care-canvas: #f2f0e5;
+  --care-surface: #fffdf8;
+  --care-text: #273d34;
+  --care-muted: #635e50;
+  --care-line: #dbd6c7;
+  --care-primary: #a23e2a;
+  --care-primary-soft: #f7eadc;
+  --care-danger: #ab384a;
+  --care-danger-soft: #fff0f2;
+  --care-green: #365c48;
+  --care-radius: 10px;
+  --care-width: 600px;
+  --van-primary-color: var(--care-primary);
+  --van-success-color: var(--care-green);
+  --van-warning-color: #925b12;
+  --van-danger-color: var(--care-danger);
+  --van-text-color: var(--care-text);
+  --van-text-color-2: var(--care-muted);
+  --van-text-color-3: #70695d;
+  --van-background: var(--care-canvas);
+  --van-cell-group-inset-radius: var(--care-radius);
+  --van-cell-group-inset-title-color: var(--care-muted);
+  --van-button-default-height: 46px;
+  --van-tabbar-height: 61px;
+  --van-tabbar-item-active-color: var(--care-primary);
+  --van-tabbar-item-text-color: var(--care-muted);
+  --van-tabbar-item-font-size: 12px;
+  --van-tabbar-item-icon-size: 22px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #e8e6da;
+  color: var(--care-text);
+  font:
+    15px/1.55 'Geist',
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+button {
+  font-family: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--care-primary);
+  outline-offset: 2px;
+}
+.mobile-page {
+  min-width: 0;
+  padding: 22px 16px 28px;
+}
+.mobile-stack {
+  display: grid;
+  gap: 13px;
+}
+.mobile-surface {
+  background: var(--care-surface);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius);
+}
+.mobile-empty {
+  background: var(--care-surface);
+  border: 1px dashed #cfcab7;
+  border-radius: var(--care-radius);
+}
+.van-cell-group--inset {
+  box-shadow: 0 0 0 1px var(--care-line);
+}
+.van-cell-group__title--inset {
+  font-size: 14px;
+  font-weight: 700;
+  padding-top: 18px;
+}
+.mobile-page > .van-cell-group--inset,
+.mobile-page > div > .van-cell-group--inset {
+  margin-inline: 0;
+}
+.mobile-page .van-cell-group__title--inset {
+  padding-inline: 2px;
+}
+.van-tag {
+  padding: 3px 6px;
+}
+.van-popup--bottom {
+  max-width: var(--care-width);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+:root {--care-serif:'Noto Serif SC','Songti SC','SimSun',serif; --van-background:#faf7ec; --van-tabbar-background:#fffdf8; --van-tabbar-item-active-background:#fffdf8;}

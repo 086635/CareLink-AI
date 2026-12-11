@@ -1,130 +1,162 @@
 <template>
-  <el-container class="layout">
-    <el-aside width="220px" class="aside">
-      <div class="brand">
-        <span class="brand-name">CareLink-AI 智护无忧</span>
-        <span class="brand-sub">机构管理中心</span>
+  <div class="book">
+    <header class="masthead">
+      <div class="mast-inner">
+        <router-link to="/dashboard" aria-label="智护无忧首页"><BrandLockup /></router-link>
+        <nav aria-label="主要栏目">
+          <router-link
+            v-for="item in chapters"
+            :key="item.path"
+            :to="{
+              path: item.path,
+              query: item.path !== '/elder' && route.query.elder ? { elder: route.query.elder } : {},
+            }"
+            :class="{ current: route.path === item.path || route.path.startsWith(item.path + '/') }"
+            >{{ item.name }}</router-link
+          >
+        </nav>
+        <el-dropdown trigger="click" @command="openService">
+          <button class="services" type="button">
+            更多服务 <el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown
+            ><el-dropdown-menu>
+              <el-dropdown-item command="/workbench">护理工作台</el-dropdown-item>
+              <el-dropdown-item command="/ai">智能照护报告</el-dropdown-item>
+              <el-dropdown-item command="/device">照护设备</el-dropdown-item>
+              <el-dropdown-item command="/operation">机构运行</el-dropdown-item>
+              <el-dropdown-item v-if="auth.isAdmin" command="/system">机构设置</el-dropdown-item>
+              <el-dropdown-item command="/demo">V2 原型演示 ↗</el-dropdown-item>
+              <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu></template
+          >
+        </el-dropdown>
       </div>
-      <el-menu
-        :default-active="route.path"
-        router
-        class="menu"
-        background-color="#0f2b46"
-        text-color="#c9d8e4"
-        active-text-color="#409eff"
-      >
-        <el-menu-item index="/dashboard">照护总览</el-menu-item>
-        <el-menu-item index="/workbench">护理工作台</el-menu-item>
-        <el-menu-item index="/elder">老人档案</el-menu-item>
-        <el-menu-item index="/ai">智能照护</el-menu-item>
-        <el-menu-item index="/device">设备中心</el-menu-item>
-        <el-menu-item index="/operation">运营管理</el-menu-item>
-        <el-menu-item v-if="auth.isAdmin" index="/system">系统设置</el-menu-item>
-        <el-menu-item index="/demo">V2 原型演示 ↗</el-menu-item>
-      </el-menu>
-    </el-aside>
-    <el-container>
-      <el-header class="header">
-        <div class="header-title">{{ route.meta.title }}</div>
-        <div class="header-right">
-          <span class="user-name">{{ auth.user?.name }}（{{ roleLabel }}）</span>
-          <el-button link type="danger" @click="onLogout">退出登录</el-button>
-        </div>
-      </el-header>
-      <el-main class="main">
-        <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+    </header>
+    <main :class="['workspace', { 'edge-to-edge': route.name === 'dashboard' }]"><router-view /></main>
+    <footer>
+      <span>智护无忧 · 长者健康手记</span><span>{{ auth.user?.orgName }}</span>
+    </footer>
+  </div>
 </template>
-
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { UserRole } from '@carelink/shared-types';
+import { ArrowDown } from '@element-plus/icons-vue';
+import BrandLockup from '@/components/BrandLockup.vue';
 import { useAuthStore } from '@/stores/auth';
-
-const route = useRoute();
-const router = useRouter();
-const auth = useAuthStore();
-
-const roleLabel = computed(() => {
-  switch (auth.user?.role) {
-    case UserRole.ADM:
-      return '机构管理者';
-    case UserRole.SUP:
-      return '护理主管';
-    case UserRole.CG:
-      return '护理员';
-    default:
-      return '';
-  }
-});
-
-onMounted(async () => {
-  if (!auth.user) {
+const route = useRoute(),
+  router = useRouter(),
+  auth = useAuthStore();
+const chapters = [
+  { path: '/dashboard', name: '今日手记' },
+  { path: '/calendar', name: '照护日历' },
+  { path: '/constitution', name: '体质手记' },
+  { path: '/elder', name: '健康档案' },
+];
+async function openService(command: string) {
+  if (command === 'logout') {
     try {
-      await auth.fetchMe();
-    } catch {
-      router.push('/login');
+      await auth.logout();
+    } finally {
+      await router.push('/login');
     }
-  }
-});
-
-async function onLogout() {
-  await auth.logout();
-  router.push('/login');
+  } else await router.push(command);
 }
 </script>
-
 <style scoped>
-.layout {
-  height: 100vh;
+.book {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
-.aside {
-  background-color: #0f2b46;
+.masthead {
+  background: var(--cl-surface);
+  border-bottom: 1px solid var(--cl-line);
 }
-.brand {
-  padding: 20px 16px;
-  border-bottom: 1px solid #1d3d5c;
-}
-.brand-name {
-  display: block;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-}
-.brand-sub {
-  display: block;
-  color: #7fa3c0;
-  font-size: 12px;
-  margin-top: 4px;
-}
-.menu {
-  border-right: none;
-}
-.header {
+.mast-inner,
+footer {
+  width: min(100%, 1460px);
+  margin: auto;
+  padding-inline: clamp(20px, 5vw, 76px);
   display: flex;
   align-items: center;
+}
+.mast-inner {
+  min-height: 72px;
+  gap: clamp(14px, 3vw, 44px);
+}
+nav {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: clamp(15px, 3vw, 44px);
+}
+nav a,
+.services {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font: inherit;
+  white-space: nowrap;
+}
+nav a.current {
+  color: var(--cl-primary);
+  font-weight: 700;
+}
+nav a.current:after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.services {
+  gap: 5px;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--cl-muted);
+}
+.workspace {
+  width: min(100%, 1460px);
+  padding: 32px clamp(16px, 5vw, 76px) 48px;
+  margin: 0 auto;
+  flex: 1;
+  min-width: 0;
+}
+.workspace.edge-to-edge {
+  padding: 0;
+}
+footer {
+  border-top: 1px solid var(--cl-line);
   justify-content: space-between;
-  border-bottom: 1px solid #e4e7ed;
-  background: #fff;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--cl-muted);
+  padding-block: 17px;
 }
-.header-title {
-  font-size: 16px;
-  font-weight: 600;
-}
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.user-name {
-  color: #606266;
-  font-size: 14px;
-}
-.main {
-  background: #f5f7fa;
-  overflow-y: auto;
+@media (max-width: 660px) {
+  .mast-inner {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: 8px;
+  }
+  .mast-inner > .el-dropdown {
+    margin-left: auto;
+  }
+  nav {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .workspace {
+    padding-top: 22px;
+  }
 }
 </style>

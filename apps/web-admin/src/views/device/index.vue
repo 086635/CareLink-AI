@@ -1,5 +1,6 @@
 <template>
-  <div class="page">
+  <div class="page-stack">
+    <PageHeading title="设备中心" description="管理监测设备、绑定关系与模拟设备。" />
     <el-card shadow="never">
       <template #header>
         <div class="panel-header">
@@ -108,11 +109,13 @@
 </template>
 
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { UserRole } from '@carelink/shared-types';
 import type { DeviceDto, ElderDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { bindDevice, createDevice, fetchDeviceBindings, fetchDevices, unbindDevice } from '@/api/devices';
+import { fetchElders } from '@/api/elders';
 import { useAuthStore } from '@/stores/auth';
 import SimulatorPanel from './simulator-panel.vue';
 
@@ -152,14 +155,12 @@ function boundElder(deviceId: string): string | null {
 }
 
 async function load() {
-  const res = await http.get<DeviceDto[]>('/v1/devices');
+  const res = await fetchDevices();
   list.value = res.data;
   bindingMap.value = {};
   await Promise.all(
     res.data.map(async (device) => {
-      const history = await http.get<
-        { elderName: string; startedAt: string; endedAt: string | null; active: boolean; id: string }[]
-      >(`/v1/devices/${device.id}/bindings`);
+      const history = await fetchDeviceBindings(device.id);
       const activeBinding = history.data.find((b) => b.active);
       if (activeBinding) {
         bindingMap.value[device.id] = { elderName: activeBinding.elderName, bindingId: activeBinding.id };
@@ -170,7 +171,7 @@ async function load() {
 
 onMounted(async () => {
   await load();
-  const elderRes = await http.get<ElderDto[]>('/v1/elders');
+  const elderRes = await fetchElders();
   elders.value = elderRes.data;
 });
 
@@ -182,7 +183,7 @@ function openCreate() {
 async function onCreate() {
   createDialog.loading = true;
   try {
-    const res = await http.post<{ deviceKey: string }>('/v1/devices', createDialog.form);
+    const res = await createDevice(createDialog.form);
     createDialog.visible = false;
     keyDialog.key = res.data.deviceKey;
     keyDialog.visible = true;
@@ -212,7 +213,7 @@ async function onBind() {
   }
   bindDialog.loading = true;
   try {
-    await http.post(`/v1/devices/${bindDialog.deviceId}/bindings`, { elderId: bindDialog.elderId });
+    await bindDevice(bindDialog.deviceId, bindDialog.elderId);
     bindDialog.visible = false;
     await load();
     ElMessage.success('绑定成功');
@@ -232,7 +233,7 @@ async function onUnbind(device: DeviceDto) {
   const binding = bindingMap.value[device.id];
   if (!binding) return;
   try {
-    await http.put(`/v1/devices/${device.id}/bindings/${binding.bindingId}`);
+    await unbindDevice(device.id, binding.bindingId);
     await load();
     ElMessage.success('解绑成功');
   } catch (err) {
@@ -241,22 +242,17 @@ async function onUnbind(device: DeviceDto) {
 }
 
 async function openHistory(device: DeviceDto) {
-  const res = await http.get<
-    { elderName: string; startedAt: string; endedAt: string | null; active: boolean }[]
-  >(`/v1/devices/${device.id}/bindings`);
+  const res = await fetchDeviceBindings(device.id);
   historyDialog.rows = res.data;
   historyDialog.visible = true;
 }
 </script>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

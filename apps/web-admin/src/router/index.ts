@@ -15,7 +15,9 @@ const routes = [
     component: () => import('@/layouts/MainLayout.vue'),
     redirect: '/dashboard',
     children: [
-      { path: 'dashboard', name: 'dashboard', component: () => import('@/views/dashboard/index.vue'), meta: { title: '照护总览' } },
+      { path: 'dashboard', name: 'dashboard', component: () => import('@/views/dashboard/index.vue'), meta: { title: '今日手记' } },
+      { path: 'calendar', name: 'calendar', component: () => import('@/views/journal/JournalPage.vue'), meta: { title: '照护日历' } },
+      { path: 'constitution', name: 'constitution', component: () => import('@/views/journal/JournalPage.vue'), meta: { title: '体质手记' } },
       { path: 'workbench', name: 'workbench', component: () => import('@/views/workbench/index.vue'), meta: { title: '护理工作台' } },
       { path: 'elder', name: 'elder', component: () => import('@/views/elder/index.vue'), meta: { title: '老人档案' } },
       { path: 'elder/:id', name: 'elder-detail', component: () => import('@/views/elder/detail.vue'), meta: { title: '老人详情' } },
@@ -46,10 +48,17 @@ const router = createRouter({
   },
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore();
   if (to.meta.public) {
     return true;
+  }
+  if (auth.isLoggedIn && !auth.user) {
+    try {
+      await auth.fetchMe();
+    } catch {
+      auth.clear();
+    }
   }
   if (!auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } };

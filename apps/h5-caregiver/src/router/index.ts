@@ -23,10 +23,17 @@ const router = createRouter({
   routes,
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore();
   if (to.meta.public) {
     return true;
+  }
+  if (auth.isLoggedIn && !auth.user) {
+    try {
+      await auth.fetchMe();
+    } catch {
+      auth.clear();
+    }
   }
   if (!auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } };

@@ -69,7 +69,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { CaregiverDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { createCaregiver, fetchCaregivers, updateCaregiver, updateCaregiverDuty } from '@/api/organization';
 
 const list = ref<CaregiverDto[]>([]);
 
@@ -93,7 +93,7 @@ function roleLabel(role: string): string {
 }
 
 async function load() {
-  const res = await http.get<CaregiverDto[]>('/v1/caregivers');
+  const res = await fetchCaregivers();
   list.value = res.data;
 }
 
@@ -107,7 +107,7 @@ function openCreate() {
 async function onCreate() {
   dialog.loading = true;
   try {
-    await http.post('/v1/caregivers', dialog.form);
+    await createCaregiver(dialog.form);
     dialog.visible = false;
     await load();
     ElMessage.success('创建成功');
@@ -120,7 +120,7 @@ async function onCreate() {
 
 async function toggleDuty(row: CaregiverDto) {
   try {
-    await http.put(`/v1/caregivers/${row.id}/duty`, { onDuty: !row.onDuty });
+    await updateCaregiverDuty(row.id, !row.onDuty);
     await load();
   } catch (err) {
     ElMessage.error((err as Error).message);
@@ -129,7 +129,7 @@ async function toggleDuty(row: CaregiverDto) {
 
 async function toggleStatus(row: CaregiverDto) {
   try {
-    await http.put(`/v1/caregivers/${row.id}`, {
+    await updateCaregiver(row.id, {
       status: row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
     });
     await load();
@@ -142,6 +142,8 @@ async function toggleStatus(row: CaregiverDto) {
 <style scoped>
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

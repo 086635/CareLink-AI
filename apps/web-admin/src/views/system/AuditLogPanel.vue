@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
-import { http } from '@/api';
+import { fetchAuditLogs } from '@/api/system';
 
 const objectTypes = [
   'ORG', 'LOCATION', 'CAREGIVER', 'ELDER', 'DEVICE', 'DEVICE_BINDING',
@@ -51,9 +51,7 @@ function formatTime(value: string): string {
 }
 
 async function load() {
-  const res = await http.get<{ list: Record<string, unknown>[]; total: number }>('/v1/audit-logs', {
-    params: { page: query.page, pageSize: query.pageSize, objectType: query.objectType || undefined },
-  });
+  const res = await fetchAuditLogs({ page: query.page, pageSize: query.pageSize, objectType: query.objectType || undefined });
   rows.value = res.data.list;
   total.value = res.data.total;
 }

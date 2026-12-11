@@ -27,14 +27,14 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import type { OrgDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { fetchOrganization, updateOrganization } from '@/api/organization';
 
 const org = ref<OrgDto | null>(null);
 const saving = ref(false);
 const form = reactive({ name: '', address: '', contact: '' });
 
 onMounted(async () => {
-  const res = await http.get<OrgDto>('/v1/orgs/me');
+  const res = await fetchOrganization();
   org.value = res.data;
   form.name = res.data.name;
   form.address = res.data.address ?? '';
@@ -42,9 +42,10 @@ onMounted(async () => {
 });
 
 async function onSave() {
+  if (!org.value) return;
   saving.value = true;
   try {
-    await http.put(`/v1/orgs/${org.value?.id}`, form);
+    await updateOrganization(org.value.id, form);
     ElMessage.success('保存成功');
   } catch (err) {
     ElMessage.error((err as Error).message);

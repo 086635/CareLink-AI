@@ -1,73 +1,75 @@
 <template>
-  <div class="page">
-    <van-nav-bar title="交接班" />
-    <van-cell-group inset title="本班摘要">
-      <van-cell title="未完成任务" :value="`${myTasks.length} 项`" />
-      <van-cell title="超时任务" :value="`${timeoutCount} 项`" />
-      <van-button
-        block
-        type="primary"
-        plain
-        style="margin: 12px 16px; width: calc(100% - 32px)"
-        :loading="aiLoading"
-        @click="generateAiSummary"
-      >生成 AI 交接班摘要</van-button>
-    </van-cell-group>
-
-    <van-cell-group v-if="aiReport" inset title="AI 交接班摘要">
-      <template #default>
-        <div class="ai-report">
-          <div class="ai-badge">
-            <van-tag type="warning">AI 生成</van-tag>
-            <van-tag v-if="aiReport.degradedFlag" type="default">模板降级</van-tag>
-            <van-tag v-if="aiReport.insufficientFlag" type="danger">数据不足</van-tag>
-          </div>
-          <p class="ai-summary">{{ aiReport.content.summary }}</p>
-          <ul v-if="aiReport.content.items.length">
-            <li v-for="item in aiReport.content.items" :key="item">{{ item }}</li>
-          </ul>
-          <p class="ai-range">数据范围：{{ aiReport.dataRange.description }}（R026 可追溯）</p>
-        </div>
-      </template>
-    </van-cell-group>
-
-    <van-cell-group inset title="待移交事项（R019：只移交负责人，任务状态不变）">
-      <van-checkbox-group v-model="selectedTaskIds">
-        <van-checkbox
-          v-for="task in myTasks"
-          :key="task.id"
-          :name="task.id"
-          shape="square"
-          label-position="right"
-          style="padding: 8px 16px"
+  <div class="mobile-page">
+    <MobileHeading title="交接班" description="把仍需跟进的护理任务移交给接班人员。" />
+    <van-loading v-if="loading" class="loading" size="24">正在加载本班事项</van-loading>
+    <div v-else-if="loadError" class="mobile-surface loading" role="alert">
+      {{ loadError }} <van-button size="small" type="primary" plain @click="load">重试</van-button>
+    </div>
+    <div v-else>
+      <van-cell-group inset title="本班摘要">
+        <van-cell title="未完成任务" :value="`${myTasks.length} 项`" />
+        <van-cell title="超时任务" :value="`${timeoutCount} 项`" />
+        <van-button
+          block
+          type="primary"
+          plain
+          style="margin: 12px 16px; width: calc(100% - 32px)"
+          :loading="aiLoading"
+          @click="generateAiSummary"
+          >生成 AI 交接班摘要</van-button
         >
-          {{ task.elderName ?? '未关联老人' }} · {{ typeLabel(task.taskType) }}
-          <van-tag v-if="task.timeoutFlag" type="danger" style="margin-left: 4px">超时</van-tag>
-        </van-checkbox>
-      </van-checkbox-group>
-    </van-cell-group>
+      </van-cell-group>
 
-    <van-cell-group inset title="接班人">
-      <van-field
-        v-model="toCaregiverName"
-        is-link
-        readonly
-        placeholder="选择在岗人员"
-        @click="showPicker = true"
-      />
-      <van-popup v-model:show="showPicker" position="bottom" round>
-        <van-picker
-          :columns="onDutyCaregivers.map((c) => ({ text: `${c.name}（${roleLabel(c.role)}）`, value: c.id }))"
-          @confirm="onPickCaregiver"
-          @cancel="showPicker = false"
-        />
-      </van-popup>
-    </van-cell-group>
+      <van-cell-group v-if="aiReport" inset title="AI 交接班摘要">
+        <template #default>
+          <div class="ai-report">
+            <div class="ai-badge">
+              <van-tag type="warning">AI 生成</van-tag>
+              <van-tag v-if="aiReport.degradedFlag" type="default">模板降级</van-tag>
+              <van-tag v-if="aiReport.insufficientFlag" type="danger">数据不足</van-tag>
+            </div>
+            <p class="ai-summary">{{ aiReport.content.summary }}</p>
+            <ul v-if="aiReport.content.items.length">
+              <li v-for="item in aiReport.content.items" :key="item">{{ item }}</li>
+            </ul>
+            <p class="ai-range">数据范围：{{ aiReport.dataRange.description }}（R026 可追溯）</p>
+          </div>
+        </template>
+      </van-cell-group>
 
-    <div style="margin: 24px 16px">
-      <van-button round block type="primary" :loading="submitting" @click="onSubmit">
-        发起交接（{{ selectedTaskIds.length }} 项）
-      </van-button>
+      <van-cell-group inset title="待移交事项">
+        <van-cell v-if="!myTasks.length" title="暂无可移交的任务" />
+        <van-checkbox-group v-model="selectedTaskIds">
+          <van-checkbox
+            v-for="task in myTasks"
+            :key="task.id"
+            :name="task.id"
+            shape="square"
+            label-position="right"
+            style="padding: 8px 16px"
+          >
+            {{ task.elderName ?? '未关联老人' }} · {{ typeLabel(task.taskType) }}
+            <van-tag v-if="task.timeoutFlag" type="danger" style="margin-left: 4px">超时</van-tag>
+          </van-checkbox>
+        </van-checkbox-group>
+      </van-cell-group>
+
+      <van-cell-group inset title="接班人">
+        <van-field v-model="toCaregiverName" is-link readonly placeholder="选择在岗人员" @click="showPicker = true" />
+        <van-popup v-model:show="showPicker" position="bottom" round>
+          <van-picker
+            :columns="onDutyCaregivers.map((c) => ({ text: `${c.name}（${roleLabel(c.role)}）`, value: c.id }))"
+            @confirm="onPickCaregiver"
+            @cancel="showPicker = false"
+          />
+        </van-popup>
+      </van-cell-group>
+
+      <div class="handover-actions">
+        <van-button block type="primary" :loading="submitting" @click="onSubmit">
+          发起交接（{{ selectedTaskIds.length }} 项）
+        </van-button>
+      </div>
     </div>
   </div>
 </template>
@@ -76,9 +78,14 @@
 import { computed, onMounted, ref } from 'vue';
 import { showSuccessToast, showToast } from 'vant';
 import type { AiReportDto, CaregiverDto, CareTaskDto } from '@carelink/shared-types';
-import { http } from '@/api';
+import { fetchCaregivers } from '@/api/caregivers';
+import { fetchHandoverTasks } from '@/api/tasks';
+import { createHandover, createHandoverSummary } from '@/api/handovers';
+import MobileHeading from '@/components/MobileHeading.vue';
 
 const myTasks = ref<CareTaskDto[]>([]);
+const loading = ref(true);
+const loadError = ref('');
 const caregivers = ref<CaregiverDto[]>([]);
 const selectedTaskIds = ref<string[]>([]);
 const toCaregiverId = ref('');
@@ -89,9 +96,7 @@ const aiLoading = ref(false);
 const aiReport = ref<AiReportDto | null>(null);
 
 const timeoutCount = computed(() => myTasks.value.filter((t) => t.timeoutFlag).length);
-const onDutyCaregivers = computed(() =>
-  caregivers.value.filter((c) => c.onDuty && c.status === 'ACTIVE'),
-);
+const onDutyCaregivers = computed(() => caregivers.value.filter((c) => c.onDuty && c.status === 'ACTIVE'));
 
 function typeLabel(type: string): string {
   switch (type) {
@@ -116,21 +121,26 @@ function roleLabel(role: string): string {
 }
 
 async function load() {
-  const [taskRes, cgRes] = await Promise.all([
-    http.get<{ list: CareTaskDto[] }>('/v1/tasks', {
-      params: { status: 'UNASSIGNED,UNCLAIMED,PROCESSING', page: 1, pageSize: 100 },
-    }),
-    http.get<CaregiverDto[]>('/v1/caregivers'),
-  ]);
-  myTasks.value = taskRes.data.list;
-  caregivers.value = cgRes.data;
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const [taskRes, cgRes] = await Promise.all([fetchHandoverTasks(), fetchCaregivers()]);
+    myTasks.value = taskRes.data.list;
+    caregivers.value = cgRes.data;
+  } catch (cause) {
+    loadError.value = (cause as Error).message;
+  } finally {
+    loading.value = false;
+  }
 }
 
 onMounted(load);
 
-function onPickCaregiver({ value, text }: { value: string; text: string }) {
-  toCaregiverId.value = value;
-  toCaregiverName.value = text;
+function onPickCaregiver({ selectedOptions }: { selectedOptions: ({ value: string; text: string } | undefined)[] }) {
+  const recipient = selectedOptions[0];
+  if (!recipient) return;
+  toCaregiverId.value = recipient.value;
+  toCaregiverName.value = recipient.text;
   showPicker.value = false;
 }
 
@@ -138,7 +148,7 @@ async function generateAiSummary() {
   aiLoading.value = true;
   try {
     const shiftFrom = new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
-    const res = await http.post<AiReportDto>('/v1/ai/handover-summaries', {
+    const res = await createHandoverSummary({
       shiftFrom,
       shiftTo: new Date().toISOString(),
     });
@@ -151,6 +161,7 @@ async function generateAiSummary() {
 }
 
 async function onSubmit() {
+  if (submitting.value) return;
   if (!toCaregiverId.value) {
     showToast('请选择接班人');
     return;
@@ -161,7 +172,7 @@ async function onSubmit() {
   }
   submitting.value = true;
   try {
-    await http.post('/v1/handovers', {
+    await createHandover({
       toCaregiverId: toCaregiverId.value,
       shiftFrom: new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString(),
       shiftTo: new Date().toISOString(),
@@ -180,9 +191,16 @@ async function onSubmit() {
 </script>
 
 <style scoped>
-.page {
-  min-height: 100%;
-  padding-bottom: 24px;
+.loading {
+  padding: 18px;
+  text-align: center;
+}
+.handover-actions {
+  margin-top: 18px;
+}
+.handover-actions :deep(.van-button) {
+  border-radius: 10px;
+  font-weight: 700;
 }
 .ai-report {
   padding: 12px 16px;

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
-import type { LoginResponse, MeResponse } from '@carelink/shared-types';
+import type { MeResponse } from '@carelink/shared-types';
 import { UserRole } from '@carelink/shared-types';
-import { http } from '@/api';
+import { fetchCurrentUser, signIn, signOut } from '@/api/auth';
 
 const TOKEN_KEY = 'carelink_admin_token';
 
@@ -17,18 +17,23 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     async login(account: string, password: string) {
-      const res = await http.post<LoginResponse>('/v1/auth/login', { account, password });
+      const res = await signIn({ account, password });
       this.token = res.data.accessToken;
       localStorage.setItem(TOKEN_KEY, res.data.accessToken);
-      await this.fetchMe();
+      try {
+        await this.fetchMe();
+      } catch (cause) {
+        this.clear();
+        throw cause;
+      }
     },
     async fetchMe() {
-      const res = await http.get<MeResponse>('/v1/auth/me');
+      const res = await fetchCurrentUser();
       this.user = res.data;
     },
     async logout() {
       try {
-        await http.post('/v1/auth/logout');
+        await signOut();
       } finally {
         this.token = null;
         this.user = null;

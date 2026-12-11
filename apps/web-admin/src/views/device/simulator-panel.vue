@@ -49,7 +49,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { http } from '@/api';
+import { createSimulatedDevice, fetchDevices, fetchRunningScripts, startDeviceScript, stopDeviceScript } from '@/api/devices';
 
 interface SimRow {
   id: string;
@@ -63,8 +63,8 @@ const keyDialog = reactive({ visible: false, key: '' });
 
 async function load() {
   const [runningRes, devicesRes] = await Promise.all([
-    http.get<{ deviceId: string; script: string }[]>('/v1/simulator/devices/running'),
-    http.get<{ id: string; deviceNo: string; source: string }[]>('/v1/devices'),
+    fetchRunningScripts(),
+    fetchDevices(),
   ]);
   const running = new Map(runningRes.data.map((r) => [r.deviceId, r.script]));
   rows.value = devicesRes.data
@@ -86,7 +86,7 @@ async function onCreateDevice() {
   }
   creating.value = true;
   try {
-    const res = await http.post<{ device: { deviceNo: string }; deviceKey: string }>('/v1/simulator/devices', {});
+    const res = await createSimulatedDevice();
     keyDialog.key = res.data.deviceKey;
     keyDialog.visible = true;
     await load();
@@ -99,7 +99,7 @@ async function onCreateDevice() {
 
 async function onStartScript(row: SimRow, script: string) {
   try {
-    await http.post(`/v1/simulator/devices/${row.id}/scripts`, { script });
+    await startDeviceScript(row.id, script);
     await load();
     ElMessage.success(`剧本 ${script} 已启动`);
   } catch (err) {
@@ -109,7 +109,7 @@ async function onStartScript(row: SimRow, script: string) {
 
 async function onStopScript(row: SimRow) {
   try {
-    await http.post(`/v1/simulator/devices/${row.id}/scripts/stop`);
+    await stopDeviceScript(row.id);
     await load();
     ElMessage.success('剧本已停止');
   } catch (err) {
@@ -121,6 +121,8 @@ async function onStopScript(row: SimRow) {
 <style scoped>
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   justify-content: space-between;
   align-items: center;
 }

@@ -31,6 +31,19 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (to.name !== 'v2-demo') return;
+    if (savedPosition) return savedPosition;
+    if (to.path === from.path && to.query.tab === from.query.tab) return;
+    if (
+      from.name === 'v2-demo' &&
+      (from.params.section || 'dashboard') === 'dashboard' &&
+      (to.params.section || 'dashboard') === 'dashboard'
+    ) return;
+    // Task details manage focus and scroll when the detail panel opens.
+    if (to.params.entryId && ['tasks', 'mobile'].includes(String(to.params.section))) return;
+    return { top: 0 };
+  },
 });
 
 router.beforeEach((to) => {

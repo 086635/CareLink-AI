@@ -164,8 +164,7 @@
                 <td>
                   <span class="cv-tag" :class="{ 'cv-tag-warn': row.peak >= app.threshold }">{{
                     row.peak >= app.threshold ? '预测关注' : row.prediction?.status
-                  }}</span
-                  ><br /><small>{{ row.elder.device }} · {{ row.elder.coverage }}%</small>
+                  }}</span><br /><small>{{ row.elder.device }} · {{ row.elder.coverage }}%</small>
                 </td>
                 <td v-if="row.prediction">
                   {{ dateTime(row.prediction.at) }}<br /><small
@@ -186,9 +185,7 @@
                   <span v-else>无有效窗口</span>
                 </td>
                 <td>
-                  {{
-                    app.openTasks(row.elder.id).filter((t) => t.kind === '预测性检查').length
-                  }}
+                  {{ app.openTasks(row.elder.id).filter((t) => t.kind === '预测性检查').length }}
                   项<br /><small>{{ lastEvent(row.elder.id) }}</small>
                 </td>
                 <td>
@@ -213,16 +210,23 @@
         <div class="cv-between">
           <h2>最新预测</h2>
           <div class="cv-actions">
-            <button class="cv-button cv-primary" :disabled="running" @click="refresh(false)">
-              {{ running ? '正在模拟生成…' : '刷新模拟预测' }}</button
-            ><button class="cv-link" :disabled="running" @click="refresh(true)">模拟失败</button>
+            <button class="cv-button cv-primary" :aria-busy="running" :disabled="running" @click="refresh(false)">
+              {{ running ? '正在模拟生成…' : '刷新模拟预测' }}</button><button
+              class="cv-link"
+              :disabled="running"
+              @click="refresh(true)"
+            >
+              模拟失败
+            </button>
           </div>
         </div>
         <p v-if="latest">
           生成 {{ dateTime(latest.at) }} · 有效至 {{ dateTime(latest.validUntil) }} · {{ latest.version }} ·
           覆盖率 {{ elder.coverage }}% · 最近 {{ lastEvent(elder.id) }}
         </p>
-        <p v-if="statusMessage" class="cv-proof" role="status">{{ statusMessage }}</p>
+        <p v-if="running || statusMessage" class="cv-proof" role="status">
+          {{ running ? '正在生成新的演示快照。' : statusMessage }}
+        </p>
         <p v-if="!latest || latest.status !== '有效'" class="cv-alert">
           {{ latest?.status || '暂无预测' }}。{{ failureReason }}
           <RouterLink class="cv-link" :to="demoTo('tasks')">查看照护任务 →</RouterLink>
@@ -352,7 +356,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { dateTime, day, offset, time, windowLabel } from './fixtures';
 import { demoTo } from './nav';
@@ -381,6 +385,13 @@ const granularity = ref(60),
   statusFilter = ref('全部状态'),
   sorting = ref('风险降序'),
   reportingDays = ref(7);
+watch(
+  () => route.query.filter,
+  (filter) => {
+    statusFilter.value = filter === '预测关注' ? filter : '全部状态';
+  },
+  { immediate: true },
+);
 const running = ref(false),
   statusMessage = ref('');
 const selection = ref<{ elder: Elder; predictionId: string; window: RiskWindow }>();
